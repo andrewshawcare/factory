@@ -22,13 +22,31 @@ Seven of the scripts install the software that you need to develop games with Un
 
 The script `install-visual-studio.ps1` installs the MSVC 14.50 toolset, because Unreal Engine 5.9 prefers the 14.50 toolset and refuses the 14.51 toolset. It installs no other MSVC toolset. The recommended components of a workload include the latest toolset, so the script does not install them. In Visual Studio 18.13.2, the latest toolset is MSVC 14.52.
 
-The script also leaves out four components that Epic names for Unreal Engine 5.9: Visual Studio Tools for Unreal Engine, the Visual Studio debugger tools for Unreal Engine Blueprints, the C++ profiling tools and the Unreal Engine installer. The reason is the same: in Visual Studio 18.13.2, each of the four depends on the latest toolset. If you want to use one of them, add it in the Visual Studio Installer. The Visual Studio Installer then also installs the latest toolset, and UnrealBuildTool must choose between two toolsets. According to its source code, UnrealBuildTool chooses the 14.50 toolset, but no build has confirmed that for this repository. For each component that the script leaves out, a comment in the script gives the reason.
+For Unreal Engine 5.9, Epic's page "Setting Up Visual Studio" or the engine's file `Engine/Config/Windows/Windows_SDK.json` names each of the parts below. The script also leaves out these parts:
+
+- Visual Studio Tools for Unreal Engine, the Visual Studio debugger tools for Unreal Engine Blueprints, the C++ profiling tools and the Unreal Engine installer. In Visual Studio 18.13.2, each of these four components depends on the latest toolset.
+- The C++ AddressSanitizer. This component belongs to the latest toolset. The 14.50 toolset has its own AddressSanitizer.
+- The workload ".NET Multi-platform App UI development". Epic's page names this workload, but the engine's file does not.
+
+For each part that the script leaves out, a comment in the script gives the reason.
+
+If you want to use one of the four components, add it in the Visual Studio Installer. The Visual Studio Installer then also installs the latest toolset, so UnrealBuildTool must choose between two toolsets. According to its source code, UnrealBuildTool chooses the 14.50 toolset. No build has confirmed this choice for this repository.
+
+When you open your first Unreal Engine C++ project, the Solution Explorer of Visual Studio can show a warning about missing components. If you select **Install** in that warning, Visual Studio also installs the latest toolset, because the engine's file suggests that toolset.
 
 The script looks for an installation of Visual Studio 2026 Community. Then it prints which of these three cases it found:
 
 1. The installation is complete and holds each component that the script lists. The script installs nothing.
 1. Visual Studio 2026 Community is installed, but a component is missing or the installation is not complete. An installation is not complete if it has an error or waits for a restart of Windows. The Visual Studio Installer adds the components to the installation.
 1. Visual Studio 2026 Community is not installed. `winget` installs it together with the components.
+
+In case 2 and case 3, the script looks at the installation again after the work and prints one of two results. Either the installation is complete and now holds each component, or it is not complete yet. If the Visual Studio Installer or `winget` ends with an exit code other than 0, the script also prints that code.
+
+If the installation is not complete yet, do these steps:
+
+1. Wait until the Visual Studio Installer ends.
+1. Restart Windows.
+1. Run the script again.
 
 After the scripts finish, a person must do five steps:
 
