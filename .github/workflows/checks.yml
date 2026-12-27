@@ -1,0 +1,30 @@
+name: Checks
+
+# The weekly run finds a package id that has left the winget community
+# repository since the last change to this repository.
+on:
+  pull_request:
+  push:
+    branches: [master]
+  schedule:
+    - cron: "17 6 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  scripts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Parse each script
+        shell: pwsh
+        run: ./tests/parse-scripts.ps1
+      - name: Check each winget package id
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./tests/check-package-ids.ps1
