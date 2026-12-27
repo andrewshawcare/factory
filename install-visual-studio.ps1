@@ -72,7 +72,7 @@ function Write-InstallationState {
     if ($completeInstallation) {
         Write-Host "Visual Studio 2026 Community now holds each component of the list."
     } else {
-        Write-Host "The installation of Visual Studio 2026 Community is not complete yet. The Visual Studio Installer can still be at work, or Windows can need a restart. Wait until the Visual Studio Installer has ended, restart Windows and run this script again."
+        Write-Host "Visual Studio 2026 Community does not hold each component of the list yet. The Visual Studio Installer can still be at work, or Windows can need a restart. Wait a few minutes, restart Windows and run this script again."
     }
 }
 
@@ -99,7 +99,9 @@ if ($completeInstallation) {
 
     $process = Start-Process -FilePath $setup -WorkingDirectory $env:windir -ArgumentList "modify --installPath `"$installation`" --quiet --norestart$additions" -Wait -PassThru
 
-    if ($process.ExitCode -ne 0) {
+    if (-not $process) {
+        Write-Host "The Visual Studio Installer did not start."
+    } elseif ($process.ExitCode -ne 0) {
         Write-Host "The Visual Studio Installer ended with exit code $($process.ExitCode)."
     }
 
@@ -112,7 +114,8 @@ if ($completeInstallation) {
 
     winget install --exact --id $packageId --override "--quiet --wait --norestart$additions"
 
-    if ($LASTEXITCODE -ne 0) {
+    # When winget did not start, no exit code exists.
+    if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) {
         Write-Host "winget ended with exit code $LASTEXITCODE."
     }
 
