@@ -1,7 +1,10 @@
 name: Checks
 
 # The weekly run finds a package id that has left the winget community
-# repository since the last change to this repository.
+# repository since the last change to this repository. In a public repository,
+# GitHub turns a scheduled run off when the repository has had no activity for
+# 60 days. To turn the weekly run on again, open the Actions page of the
+# repository, select the workflow "Checks" and select "Enable workflow".
 on:
   pull_request:
   push:
