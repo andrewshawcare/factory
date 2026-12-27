@@ -31,3 +31,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: ./tests/check-package-ids.ps1
+
+  # A new Windows 11 runs the scripts with Windows PowerShell 5.1, and the job
+  # above parses them with PowerShell 7. Windows PowerShell 5.1 refuses some
+  # syntax that PowerShell 7 accepts, such as "&&", "??" and "a ? b : c". It
+  # also reads a file without a byte order mark in the ANSI code page of
+  # Windows, so a character outside ASCII can break a script there.
+  scripts-in-windows-powershell:
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Parse each script with Windows PowerShell 5.1
+        shell: powershell
+        run: ./tests/parse-scripts.ps1
