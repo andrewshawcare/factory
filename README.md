@@ -40,11 +40,11 @@ The script looks for an installation of Visual Studio 2026 Community. Then it pr
 1. Visual Studio 2026 Community is installed, but a component is missing or the installation is not complete. An installation is not complete if it has an error or waits for a restart of Windows. The Visual Studio Installer adds the components to the installation.
 1. Visual Studio 2026 Community is not installed. `winget` installs it together with the components.
 
-In case 2 and case 3, the script looks at the installation again after the work and prints one of two results. Either the installation is complete and now holds each component, or it is not complete yet. If the Visual Studio Installer or `winget` ends with an exit code other than 0, the script also prints that code.
+In case 2 and case 3, the script looks at the installation again after the work and prints one of two results. The first result is that Visual Studio 2026 Community now holds each component of the list. The second result is that the script found no complete installation that holds each component of the list. If the Visual Studio Installer or `winget` ends with an exit code other than 0, the script also prints that code.
 
-If the installation is not complete yet, do these steps:
+If the script prints the second result, do these steps:
 
-1. Wait until the Visual Studio Installer ends.
+1. Wait a few minutes. While the Visual Studio Installer works, it shows no window.
 1. Restart Windows.
 1. Run the script again.
 
