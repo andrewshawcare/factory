@@ -32,6 +32,34 @@ try {
     if (!$LASTEXITCODE -or ($message -join '') -notmatch 'Runtime' -or (Get-Content dependencies.lock.json -Raw) -cne $lock) {
         throw 'A conflict must identify the dependency and leave the working lock intact.'
     }
+
+    # A second consumer narrows the real SDK range. Resolve and apply that plan
+    # with both installers replaced, including a simulated restart.
+    $inputCatalog = Get-Content (Join-Path $root 'dependencies.json') -Raw | ConvertFrom-Json -AsHashtable
+    $inputCatalog.targets['Example.Editor'] = @{ 'Unreal.Toolchain' = '[5.9]'; WindowsSDK = '[10.0.22621]' }
+    $inputCatalog | ConvertTo-Json -Depth 8 | Set-Content dependencies.json
+    dotnet run --project $project --no-build
+    if ($LASTEXITCODE) { throw 'Expected a compatible alternative SDK.' }
+    foreach ($file in 'provision-workstation.ps1', 'read-plan.ps1') {
+        Copy-Item (Join-Path $root $file) .
+    }
+    Set-Content packages.psd1 "@{ 'Example.Editor' = 'Example'; 'Microsoft.VisualStudio.Community' = 'Unreal' }"
+    Set-Content install-visual-studio.ps1 @'
+param([switch]$Inspect, $Plan)
+if ($Plan.versions.WindowsSDK -ne '10.0.22621.0') { throw 'Wrong shared SDK.' }
+if ($Inspect) { return }
+$calls.Add('VS')
+[pscustomobject]@{State=$outcome; Detail='Simulated'}
+'@
+    $calls = [Collections.Generic.List[string]]::new()
+    function winget.exe { $calls.Add($args[4]); $global:LASTEXITCODE = 0 }
+    $outcome = 'Pending'
+    & ./provision-workstation.ps1 -Only Example.Editor
+    if ($LASTEXITCODE -ne 2 -or ($calls -join ',') -ne 'VS') { throw 'A dependent ran too soon.' }
+    $calls.Clear()
+    $outcome = 'Installed'
+    & ./provision-workstation.ps1 -Profile Example,Unreal
+    if ($LASTEXITCODE -or ($calls -join ',') -ne 'VS,Example.Editor') { throw 'Expected one shared toolchain first.' }
     Write-Host 'Resolution tests passed.'
 } finally {
     Pop-Location

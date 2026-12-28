@@ -49,7 +49,9 @@ git diff -- dependencies.json dependencies.lock.json
 
 [NuGet.Resolver](https://www.nuget.org/packages/NuGet.Resolver) chooses versions for all targets together, so profiles can be combined. Each target then gets just its own prerequisites at those versions. Conflicts leave the existing lock intact. Commit the manifest and generated plan together. CI regenerates the plan in memory and rejects drift. The separate [NuGet lock](resolve/packages.lock.json) pins the resolver's own dependencies.
 
-The plan covers WSL and Visual Studio components. A new kind of prerequisite needs a way to inspect and install it in PowerShell. WinGet applications and installer payloads still receive upstream updates. No .NET SDK or NuGet restore is needed for provisioning.
+Another catalog app can require the same toolchain and constrain its SDK. For example, an entry under `targets` with `{ "Unreal.Toolchain": "[5.9]", "WindowsSDK": "[10.0.22621,10.0.28000)" }` selects the complete Visual Studio setup before that app. Multiple consumers share one installation. If the toolchain needs a restart, those apps wait.
+
+The plan covers WSL and the complete Visual Studio toolchain. A new kind of prerequisite needs a way to inspect and install it in PowerShell. WinGet applications and installer payloads still receive upstream updates. No .NET SDK or NuGet restore is needed for provisioning.
 
 ## Reboots and retries
 

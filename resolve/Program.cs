@@ -24,7 +24,16 @@ var candidates = packages.Values.Select(p => p.Candidate()).ToArray();
 var preferred = catalog.Packages.Where(p => p.Preferred).Select(p => p.Identity).ToArray();
 
 // Resolve shared prerequisites together. Subsets can then only select locked versions.
-var selected = Solve(catalog.Targets.Keys, candidates, preferred);
+PackageIdentity[] selected;
+try
+{
+    selected = Solve(catalog.Targets.Keys, candidates, preferred);
+}
+catch (NuGetResolverConstraintException conflict)
+{
+    Console.Error.WriteLine(conflict.Message);
+    return 1;
+}
 var locked = candidates.Where(p => selected.Contains(p, PackageIdentity.Comparer)).ToArray();
 var plans = new SortedDictionary<string, object>(StringComparer.Ordinal);
 foreach (var target in catalog.Targets.Keys)
@@ -40,8 +49,12 @@ var result = (JsonSerializer.Serialize(new { sourceSha256 = hash, targets = plan
 if (args.Length == 0)
     File.WriteAllText(output, result);
 else if (!File.Exists(output) || File.ReadAllText(output).ReplaceLineEndings("\n") != result)
-    throw new InvalidDataException("Stale dependencies.lock.json. Run dotnet run --project resolve and review the diff.");
+{
+    Console.Error.WriteLine("Stale dependencies.lock.json. Run dotnet run --project resolve and review the diff.");
+    return 1;
+}
 Console.WriteLine(result);
+return 0;
 
 static PackageIdentity[] Solve(IEnumerable<string> roots, ResolverPackage[] candidates, PackageIdentity[] preferred)
 {

@@ -49,6 +49,10 @@ $plans = & (Join-Path $PSScriptRoot 'read-plan.ps1')
 $vsId = 'Microsoft.VisualStudio.Community'
 $vsPlan = $plans.$vsId
 $minimum = $plans.'Docker.DockerDesktop'.versions.WSL
+$needsVs = @($selected | Where-Object { $_ -ne $vsId -and $plans.$_.components.Count })
+if ($needsVs.Count) {
+    $selected = @($vsId) + @($selected -ne $vsId)
+}
 $needsWsl = @($selected | Where-Object { $plans.$_.versions.WSL })
 if ('WSL' -in $Only -or $needsWsl.Count) {
     $selected = @('WSL') + $selected
@@ -86,7 +90,7 @@ function Install-App($Id) {
     throw "WinGet exited with code $code."
 }
 
-$wslReady = $false
+$ready = @{}
 $results = foreach ($id in $selected) {
     $action = switch ($id) {
         'WSL' { "Check or enable WSL 2 ($minimum or later) without a Linux distribution" }
@@ -95,8 +99,10 @@ $results = foreach ($id in $selected) {
         default { 'Install if missing' }
     }
     try {
-        if (!$WhatIfPreference -and $id -in $needsWsl -and !$wslReady) {
+        if (!$WhatIfPreference -and $id -in $needsWsl -and !$ready['WSL']) {
             $result = [pscustomobject]@{ State = 'Deferred'; Detail = 'Requires WSL 2.' }
+        } elseif (!$WhatIfPreference -and $id -in $needsVs -and !$ready[$vsId]) {
+            $result = [pscustomobject]@{ State = 'Deferred'; Detail = 'Requires the Visual Studio toolchain.' }
         } elseif (!$PSCmdlet.ShouldProcess($id, $action)) {
             if ($WhatIfPreference) { continue }
             $result = [pscustomobject]@{ State = 'Deferred'; Detail = 'Declined.' }
@@ -112,7 +118,7 @@ $results = foreach ($id in $selected) {
     } catch {
         $result = [pscustomobject]@{ State = 'Failed'; Detail = $_.Exception.Message }
     }
-    if ($id -eq 'WSL') { $wslReady = $result.State -in 'Present', 'Installed' }
+    $ready[$id] = $result.State -in 'Present', 'Installed'
     [pscustomobject]@{ Target = $id; State = $result.State; Detail = $result.Detail }
 }
 

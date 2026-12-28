@@ -64,6 +64,10 @@ $calls.Add('Microsoft.VisualStudio.Community')
     Set-Content (Join-Path $temp 'install-decoy.ps1') 'throw "Unexpected file discovery"'
 
     $catalog = Import-PowerShellDataFile -LiteralPath (Join-Path $temp 'packages.psd1')
+    $targets = & (Join-Path $temp 'read-plan.ps1')
+    foreach ($id in $targets.PSObject.Properties.Name) {
+        if (!$catalog.ContainsKey($id)) { throw "Unknown dependency target $id." }
+    }
     $listing = & $runner -List
     if (!($listing -match 'Git.Git')) { throw 'Missing catalog listing.' }
     foreach ($invalid in @(@{ Only = 'Git.Git', 'Unknown' }, @{ Profile = 'Development', 'Unknown' })) {

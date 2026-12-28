@@ -25,7 +25,12 @@ if (!$minimum -or $vs.components -isnot [array] -or
 # Every locked dependency needs an installer that can also verify it.
 foreach ($target in $plan.targets.PSObject.Properties) {
     $supported = @('WSL')
-    if ($target.Name -eq 'Microsoft.VisualStudio.Community') { $supported += 'Unreal.Toolchain', 'MSVC', 'WindowsSDK' }
+    if ($target.Value.components.Count) {
+        if (($target.Value.components -join ',') -ne ($vs.components -join ',')) {
+            throw "Select the complete Visual Studio toolchain for $($target.Name)."
+        }
+        $supported += 'Unreal.Toolchain', 'MSVC', 'WindowsSDK'
+    }
     foreach ($id in $target.Value.versions.PSObject.Properties.Name) {
         if ($id -notin $supported) { throw "No installer for $id on $($target.Name)." }
     }
