@@ -6,6 +6,9 @@ $temp = Join-Path ([IO.Path]::GetTempPath()) ("Factory " + [guid]::NewGuid())
 $runner = Join-Path $temp 'provision-workstation.ps1'
 $calls = New-Object 'System.Collections.Generic.List[string]'
 $wingetCode = 0
+$platformState = 1
+$wslVersion = '2.1.5.0'
+$updateVersion = '3.0.5.0'
 
 function winget.exe {
     $package = $args[4]
@@ -13,12 +16,24 @@ function winget.exe {
         throw "Unexpected WinGet request: $args"
     }
     $calls.Add($package)
-    $global:LASTEXITCODE = $wingetCode
+    $global:LASTEXITCODE = if ($package -eq 'Git.Git') { $wingetCode } else { 0 }
+}
+function Get-CimInstance($ClassName, $Filter) {
+    switch ($ClassName) {
+        'Win32_OptionalFeature' { $calls.Add('WSL'); @{ InstallState = $platformState } }
+        'Win32_Service' { @{ StartMode = 'Manual' } }
+        'Win32_ComputerSystem' { @{ HypervisorPresent = $true } }
+        default { throw "Unexpected CIM query: $ClassName" }
+    }
 }
 function wsl.exe {
-    if (($args -join ' ') -ne '--install --no-distribution') { throw "Unexpected WSL request: $args" }
-    $calls.Add('WSL')
     $global:LASTEXITCODE = 0
+    switch ($args -join ' ') {
+        '--install --no-distribution' { $calls.Add('EnablePlatform') }
+        '--version' { "WSL: " + ($wslVersion.ToCharArray() -join [char]0) }
+        '--update' { $calls.Add('UpdateWSL'); $script:wslVersion = $updateVersion }
+        default { throw "Unexpected WSL request: $args" }
+    }
 }
 function Assert-Calls([string[]] $Expected) {
     if (($calls -join ',') -cne ($Expected -join ',')) {
@@ -35,7 +50,7 @@ try {
     foreach ($file in 'packages.psd1', 'provision-workstation.ps1', 'install-wsl.ps1') {
         Copy-Item -LiteralPath (Join-Path $root $file) -Destination $temp
     }
-    Set-Content (Join-Path $temp 'install-visual-studio.ps1') 'param($PackageId) $calls.Add($PackageId)'
+    Set-Content (Join-Path $temp 'install-visual-studio.ps1') 'param($PackageId) $calls.Add($PackageId); [pscustomobject]@{State="Present";Detail=""}'
     Set-Content (Join-Path $temp 'install-decoy.ps1') 'throw "Unexpected file discovery"'
 
     $catalog = Import-PowerShellDataFile -LiteralPath (Join-Path $temp 'packages.psd1')
@@ -46,6 +61,8 @@ try {
         try { & $runner @invalid } catch { $rejected = $_.Exception.Message -like 'Unknown *' }
         if (!$rejected) { throw 'An invalid selection must be rejected before any installation.' }
     }
+    & $runner -WhatIf
+    if ($LASTEXITCODE -ne 0) { throw 'Preview failed.' }
     Assert-Calls @()
 
     & $runner -Only git.git,Git.Git,GitHub.cli
@@ -61,16 +78,40 @@ try {
     Assert-Calls WSL
 
     & $runner
+    if ($LASTEXITCODE -ne 0) { throw 'Expected full provisioning to succeed.' }
     Assert-Calls (@('WSL') + @($catalog.Keys | Sort-Object))
 
     $wingetCode = -1978335135
     & $runner -Only Git.Git
     if ($LASTEXITCODE -ne 0) { throw 'A normal skip must succeed.' }
     Assert-Calls Git.Git
+
+    $wingetCode = -1978334963 # Installer conflict is distinct from a --no-upgrade skip.
+    & $runner -Only Git.Git,GitHub.cli
+    if ($LASTEXITCODE -ne 1) { throw 'The last success masked an earlier failure.' }
+    Assert-Calls Git.Git,GitHub.cli
+
+    $wingetCode = 0
+    $platformState = 2
+    & $runner -Only Docker.DockerDesktop,Git.Git
+    if ($LASTEXITCODE -ne 2) { throw 'A restart must defer Docker even after WSL returns zero.' }
+    Assert-Calls WSL,EnablePlatform,Git.Git
+    $platformState = 1
+    $wslVersion = '2.0.0.0'
+    & $runner -Only Docker.DockerDesktop
+    if ($LASTEXITCODE -ne 0) { throw 'Docker should run after WSL reaches the minimum.' }
+    Assert-Calls WSL,UpdateWSL,Docker.DockerDesktop
+    & $runner -Only WSL
+    Assert-Calls WSL
+    $wslVersion = 'unknown'
+    & $runner -Only Docker.DockerDesktop
+    if ($LASTEXITCODE -ne 1) { throw 'A failed WSL probe must block Docker.' }
+    Assert-Calls WSL
 } finally {
     $env:PATH = $oldPath
     Pop-Location
     Remove-Item -LiteralPath $temp -Recurse -Force
 }
+& (Join-Path $PSScriptRoot 'test-visual-studio.ps1')
 Write-Host 'Provisioning tests passed.'
 exit 0

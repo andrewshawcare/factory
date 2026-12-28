@@ -1,125 +1,138 @@
 param(
+    [ValidateNotNullOrEmpty()]
     [string] $PackageId = 'Microsoft.VisualStudio.Community'
 )
-$productId = "Microsoft.VisualStudio.Product.Community"
 
-# Unreal Engine 5.9 prefers the MSVC 14.50 toolset and refuses 14.51. So the
-# list names the 14.50 toolset, and the script does not ask for the
-# recommended components of a workload, because they include the latest
-# toolset.
-#
-# The list follows two sources: the file
-# Engine/Config/Windows/Windows_SDK.json of the engine, and Epic's page
-# "Setting Up Visual Studio" for 5.9. It leaves out these parts of them. The
-# facts about Visual Studio 18.13.2 are from its catalog, the file
-# VisualStudio.vsman that https://aka.ms/vs/18/stable/channel names.
-#
-# - Microsoft.VisualStudio.Component.VC.Tools.x86.x64 is the latest toolset.
-#   In Visual Studio 18.13.2 that is MSVC 14.52.
-# - Component.Unreal.Ide, Component.Unreal.Debugger,
-#   Microsoft.VisualStudio.Component.VC.DiagnosticTools (C++ profiling tools)
-#   and Component.Unreal (Unreal Engine installer) each depend on the latest
-#   toolset in Visual Studio 18.13.2. Component.Unreal installs the Epic
-#   Games Launcher, which Factory installs separately.
-# - Microsoft.VisualStudio.Component.VC.ASAN is the AddressSanitizer of the
-#   latest toolset. The 14.50 toolset holds an AddressSanitizer of its own.
-# - Microsoft.VisualStudio.Workload.NetCrossPlat is on Epic's page only. The
-#   file of the engine does not name it.
-# - Microsoft.VisualStudio.Workload.CoreEditor is also in the file of the
-#   engine. The list does not need it, because the Community product requires
-#   it.
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false
+$installer = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer'
+$vswhere = Join-Path $installer 'vswhere.exe'
+$setup = Join-Path $installer 'setup.exe'
+$product = 'Microsoft.VisualStudio.Product.Community'
+
+# UE 5.9 prefers MSVC 14.50. See Engine/Config/Windows/Windows_SDK.json
+# and Epic's "Setting Up Visual Studio". Keep the versioned tools and ATL.
+# In the VS 18.13.2 catalog, recommended components pull in the latest
+# toolset (14.52), as do Component.Unreal.Ide, Component.Unreal.Debugger,
+# Microsoft.VisualStudio.Component.VC.DiagnosticTools and Component.Unreal.
+# Factory installs the Epic launcher separately. MSVC 14.50 has its own
+# AddressSanitizer. NetCrossPlat is absent from the engine's list, and
+# Community already requires CoreEditor.
 $components = @(
-    "Microsoft.VisualStudio.Workload.NativeDesktop",
-    "Microsoft.VisualStudio.Workload.NativeGame",
-    "Microsoft.VisualStudio.Workload.ManagedDesktop",
-    "Microsoft.VisualStudio.Component.VC.14.50.18.0.x86.x64",
-    "Microsoft.VisualStudio.Component.VC.14.50.18.0.ATL",
-    "Microsoft.VisualStudio.Component.Windows11SDK.26100",
-    "Microsoft.VisualStudio.Component.VC.Llvm.Clang",
-    "Microsoft.Component.CodeAnalysis.SDK",
-    "Microsoft.Net.Component.4.8.TargetingPack"
+    'Microsoft.VisualStudio.Workload.NativeDesktop'
+    'Microsoft.VisualStudio.Workload.NativeGame'
+    'Microsoft.VisualStudio.Workload.ManagedDesktop'
+    'Microsoft.VisualStudio.Component.VC.14.50.18.0.x86.x64'
+    'Microsoft.VisualStudio.Component.VC.14.50.18.0.ATL'
+    'Microsoft.VisualStudio.Component.Windows11SDK.26100'
+    'Microsoft.VisualStudio.Component.VC.Llvm.Clang'
+    'Microsoft.Component.CodeAnalysis.SDK'
+    'Microsoft.Net.Component.4.8.TargetingPack'
 )
 
-$additions = ""
-
-foreach ($component in $components) {
-    $additions += " --add $component"
-}
-
-# The Visual Studio Installer puts vswhere.exe and setup.exe in this folder.
-# vswhere.exe prints the folder of each installation that it finds. Without
-# the option -all, it finds only a complete installation: one that has no
-# error and waits for no restart.
-$installerFolder = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer"
-$vswhere = "$installerFolder\vswhere.exe"
-$setup = "$installerFolder\setup.exe"
-
-# Asks vswhere.exe for a complete installation that holds each component of
-# the list, and gives the folder of that installation. The function gives
-# nothing when no such installation exists or when vswhere.exe is absent. The
-# script asks this question before the work and again after the work.
-function Find-CompleteInstallation {
-    if (Test-Path $vswhere) {
-        & $vswhere -latest -products $productId -version "[18.0,19.0)" -requires $components -property installationPath | Select-Object -First 1
-    }
-}
-
-# Prints the state of the installation after the work. The exit code of an
-# installer does not decide the message. A quiet setup.exe can update itself
-# first, and its exit code is then not always the result of the work. So the
-# script asks vswhere.exe again.
-function Write-InstallationState {
-    $completeInstallation = Find-CompleteInstallation
-
-    if ($completeInstallation) {
-        Write-Host "Visual Studio 2026 Community now holds each component of the list."
-    } else {
-        Write-Host "Visual Studio 2026 Community does not hold each component of the list yet. The Visual Studio Installer can still be at work, or Windows can need a restart. Wait a few minutes, restart Windows and run this script again."
-    }
-}
-
-$installation = $null
-
-if (Test-Path $vswhere) {
-    $installation = & $vswhere -all -latest -products $productId -version "[18.0,19.0)" -property installationPath | Select-Object -First 1
-}
-
-$completeInstallation = Find-CompleteInstallation
-
-if ($completeInstallation) {
-    # Case 1: a complete installation holds each component of the list.
-    Write-Host "Visual Studio 2026 Community is installed with each component of the list. Nothing to install."
-} elseif ($installation) {
-    # Case 2: Visual Studio is installed, but it lacks a component of the
-    # list, or its installation is not complete. "winget install" adds
-    # nothing to an installed Visual Studio. So the Visual Studio Installer
-    # adds the list. setup.exe has no option --wait, so Start-Process waits
-    # for it. Microsoft's page of the command-line parameters says to start
-    # setup.exe from a folder other than its own. So the working folder is
-    # the folder of Windows.
-    Write-Host "Visual Studio 2026 Community is installed, but a component of the list is absent or the installation is not complete. The Visual Studio Installer adds the components."
-
-    $process = Start-Process -FilePath $setup -WorkingDirectory $env:windir -ArgumentList "modify --installPath `"$installation`" --quiet --norestart$additions" -Wait -PassThru
-
-    if (-not $process) {
-        Write-Host "The Visual Studio Installer did not start."
-    } elseif ($process.ExitCode -ne 0) {
-        Write-Host "The Visual Studio Installer ended with exit code $($process.ExitCode)."
+function Get-VisualStudio([string] $InstanceId) {
+    if (-not (Test-Path -LiteralPath $vswhere -PathType Leaf)) {
+        if (Test-Path -LiteralPath $installer) {
+            throw 'vswhere.exe is missing. Repair the Visual Studio Installer and rerun.'
+        }
+        return
     }
 
-    Write-InstallationState
+    # One snapshot ties each package list to its own instance and health.
+    # Read UTF-8 paths correctly even under Windows PowerShell 5.1.
+    $encoding = [Console]::OutputEncoding
+    try {
+        [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+        $lines = & $vswhere -all -sort -products $product -version '[18.0,19.0)' -format json -include packages -utf8
+        $code = $LASTEXITCODE
+    } finally {
+        [Console]::OutputEncoding = $encoding
+    }
+    if ($code -ne 0) { throw "vswhere.exe failed with exit code $code." }
+    $json = $lines -join "`n"
+    if ($json -match '^\s*\[\s*\]\s*$') { return }
+    if ($json -notmatch '^\s*\[\s*\{') { throw 'vswhere.exe returned an invalid instance list.' }
+
+    # Prefer an instance with every component. Otherwise modify the newest
+    # one. After a modification, verify exactly the instance we touched.
+    $newest = $null
+    foreach ($item in (ConvertFrom-Json -InputObject $json)) {
+        if ([string]::IsNullOrWhiteSpace($item.instanceId)) { throw 'vswhere.exe returned an instance without an ID.' }
+        if ($InstanceId -and $item.instanceId -ne $InstanceId) { continue }
+        if ($item.isRebootRequired -isnot [bool]) { throw 'vswhere.exe could not determine the restart state.' }
+
+        $ready = $false
+        if (-not $item.isRebootRequired) {
+            if ($item.isComplete -isnot [bool] -or -not $item.isComplete -or
+                $item.isLaunchable -isnot [bool] -or -not $item.isLaunchable -or
+                [string]::IsNullOrWhiteSpace($item.installationPath)) {
+                throw 'Check the incomplete installation in Visual Studio Installer. Finish or repair it and rerun.'
+            }
+            if ($item.packages -isnot [array] -or -not $item.packages.Count) {
+                throw 'vswhere.exe could not read the installed packages.'
+            }
+            $ids = foreach ($package in $item.packages) {
+                if (-not $package.id) { throw 'vswhere.exe returned a package without an ID.' }
+                $package.id
+            }
+            $ready = -not ($components | Where-Object { $ids -notcontains $_ })
+        }
+
+        $candidate = [pscustomobject]@{
+            Id = $item.instanceId
+            Path = $item.installationPath
+            Restart = $item.isRebootRequired
+            Ready = $ready
+        }
+        if ($ready) { return $candidate }
+        if (-not $newest) { $newest = $candidate }
+    }
+    return $newest
+}
+
+$verified = 'Verified all required Visual Studio 2026 Community components.'
+$restart = 'Restart Windows, then rerun to verify Visual Studio.'
+$before = Get-VisualStudio
+if ($before -and $before.Ready) { return [pscustomobject]@{ State = 'Present'; Detail = $verified } }
+if ($before -and $before.Restart) { return [pscustomobject]@{ State = 'Pending'; Detail = $restart } }
+
+$additions = '--add ' + ($components -join ' --add ')
+$instanceId = ''
+$state = 'Installed'
+if ($before) {
+    $instanceId = $before.Id
+    if (-not (Test-Path -LiteralPath $setup -PathType Leaf)) {
+        throw 'setup.exe is missing. Repair the Visual Studio Installer and rerun.'
+    }
+    # Only the bootstrapper supports --wait. Start setup outside its own folder.
+    $options = "modify --installPath `"$($before.Path)`" --quiet --norestart $additions"
+    $process = Start-Process -FilePath $setup -WorkingDirectory $env:windir -ArgumentList $options -Wait -PassThru
+    $code = $process.ExitCode
+    if ($null -eq $code) { throw 'Visual Studio setup.exe returned no exit code.' }
+    if ($code -eq 740) { throw 'setup.exe failed (740). Rerun Visual Studio setup as administrator.' }
+    if ($code -in 1003, 8006) { throw "setup.exe failed ($code). Close Visual Studio and rerun." }
+    if ($code -notin 0, 3010, 1641) { throw "Visual Studio setup.exe failed with exit code $code." }
+    $reboot = $code -in 3010, 1641
 } else {
-    # Case 3: Visual Studio is not installed. winget passes the text after
-    # --override to the Visual Studio Installer in place of its own options.
-    # So the text names the quiet mode itself.
-    Write-Host "Visual Studio 2026 Community is not installed. winget installs it with the components of the list."
-
-    winget.exe install --source winget --exact --id $PackageId --override "--quiet --wait --norestart$additions"
-
-    # When winget did not start, no exit code exists.
-    if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) {
-        Write-Host "winget ended with exit code $LASTEXITCODE."
+    # WinGet returns its own codes even when the bootstrapper requests a restart.
+    $options = "--quiet --wait --norestart $additions"
+    winget.exe install --source winget --id $PackageId --exact --no-upgrade --override $options | Out-Host
+    $code = $LASTEXITCODE
+    if ($code -eq -1978335135) { $state = 'Present' } # WinGet already sees the product
+    $reboot = $code -in -1978334967, -1978334966, -1978334965
+    if ($code -ne 0 -and $state -ne 'Present' -and -not $reboot) {
+        throw "WinGet failed for $PackageId with exit code $code."
     }
+}
 
-    Write-InstallationState
+$after = Get-VisualStudio -InstanceId $instanceId
+if ($reboot -or ($after -and $after.Restart)) {
+    if ($code -in 1641, -1978334965) { $restart = 'A restart was initiated. Rerun after Windows starts.' }
+    return [pscustomobject]@{ State = 'Pending'; Detail = "Exit code $code. $restart" }
+}
+if ($after -and $after.Ready) { return [pscustomobject]@{ State = $state; Detail = $verified } }
+
+[pscustomobject]@{
+    State = 'Pending'
+    Detail = "Exit code $code. Components unverified. Check Visual Studio Installer, wait for it to finish and rerun."
 }
