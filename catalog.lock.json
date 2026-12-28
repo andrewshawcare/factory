@@ -1,0 +1,114 @@
+{
+  "sourceSha256": "E8804B63F47B5640348709BD847329FE7775F82338ADAD27E2E5F719FA95210C",
+  "packages": [
+    {
+      "id": "AgileBits.1Password"
+    },
+    {
+      "id": "Anthropic.ClaudeCode"
+    },
+    {
+      "id": "astral-sh.uv"
+    },
+    {
+      "id": "Discord.Discord"
+    },
+    {
+      "id": "Elgato.CameraHub"
+    },
+    {
+      "id": "Elgato.ControlCenter"
+    },
+    {
+      "id": "Elgato.StreamDeck"
+    },
+    {
+      "id": "Elgato.WaveLink"
+    },
+    {
+      "id": "EpicGames.EpicGamesLauncher"
+    },
+    {
+      "id": "Git.Git"
+    },
+    {
+      "id": "GitHub.cli"
+    },
+    {
+      "id": "Google.Chrome"
+    },
+    {
+      "id": "Microsoft.PowerShell"
+    },
+    {
+      "id": "Microsoft.VisualStudio.Community",
+      "installer": "visualStudio",
+      "version": "18.0"
+    },
+    {
+      "id": "MSVC",
+      "version": "14.50.35723",
+      "via": "Microsoft.VisualStudio.Community",
+      "components": [
+        "Microsoft.VisualStudio.Component.VC.14.50.18.0.x86.x64",
+        "Microsoft.VisualStudio.Component.VC.14.50.18.0.ATL"
+      ],
+      "requires": [
+        "Microsoft.VisualStudio.Community"
+      ]
+    },
+    {
+      "id": "WindowsSDK",
+      "version": "10.0.26100.0",
+      "via": "Microsoft.VisualStudio.Community",
+      "components": [
+        "Microsoft.VisualStudio.Component.Windows11SDK.26100"
+      ],
+      "requires": [
+        "Microsoft.VisualStudio.Community"
+      ]
+    },
+    {
+      "id": "Unreal.Toolchain",
+      "version": "5.9",
+      "via": "Microsoft.VisualStudio.Community",
+      "components": [
+        "Microsoft.VisualStudio.Workload.NativeDesktop",
+        "Microsoft.VisualStudio.Workload.NativeGame",
+        "Microsoft.VisualStudio.Workload.ManagedDesktop",
+        "Microsoft.VisualStudio.Component.VC.Llvm.Clang",
+        "Microsoft.Component.CodeAnalysis.SDK",
+        "Microsoft.Net.Component.4.8.TargetingPack"
+      ],
+      "requires": [
+        "Microsoft.VisualStudio.Community",
+        "MSVC",
+        "WindowsSDK"
+      ]
+    },
+    {
+      "id": "Microsoft.VisualStudioCode"
+    },
+    {
+      "id": "OpenJS.NodeJS.LTS"
+    },
+    {
+      "id": "Python.Python.3.13"
+    },
+    {
+      "id": "Streamlabs.Streamlabs"
+    },
+    {
+      "id": "WSL",
+      "installer": "wsl",
+      "version": "2.1.5"
+    },
+    {
+      "id": "Docker.DockerDesktop",
+      "requires": [
+        "WSL"
+      ],
+      "note": "Installer accepts the Docker agreement and selects WSL 2 without Windows containers"
+    }
+  ]
+}

@@ -23,6 +23,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Resolve dependencies and verify the committed plan
+        run: |
+          dotnet restore resolve --locked-mode
+          dotnet run --project resolve --no-restore -- --check
+          pwsh -NoProfile -File ./tests/resolve.Tests.ps1
       - name: Parse each script
         shell: pwsh
         run: ./tests/parse-scripts.ps1
