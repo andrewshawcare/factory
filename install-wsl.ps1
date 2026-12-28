@@ -1,6 +1,6 @@
 param(
     [switch] $Inspect,
-    [version] $Minimum = (& (Join-Path $PSScriptRoot 'read-plan.ps1')).'Docker.DockerDesktop'.versions.WSL
+    [Parameter(Mandatory)] [version] $Minimum
 )
 
 $ErrorActionPreference = 'Stop'

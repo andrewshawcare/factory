@@ -2,74 +2,113 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using NuGet.Common;
 using NuGet.Packaging.Core;
 using NuGet.Resolver;
 using NuGet.Versioning;
 
-if (args is not ([] or ["--check"]))
-    throw new ArgumentException("Run from the Factory root with dotnet run --project resolve [-- --check].");
-
-const string output = "dependencies.lock.json";
+const string output = "catalog.lock.json";
 var json = new JsonSerializerOptions(JsonSerializerDefaults.Web) {
-    WriteIndented = true, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
+    WriteIndented = true, AllowDuplicateProperties = false,
+    UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
 };
-var input = File.ReadAllText("dependencies.json").ReplaceLineEndings("\n");
-var catalog = JsonSerializer.Deserialize<Catalog>(input, json)!;
-var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(input)));
-
-var targets = catalog.Targets.Select(t => new Package(t.Key, "1.0", t.Value)).ToArray();
-var packages = catalog.Packages.Concat(targets).ToDictionary(p => p.Identity, PackageIdentity.Comparer);
-var candidates = packages.Values.Select(p => p.Candidate()).ToArray();
-var preferred = catalog.Packages.Where(p => p.Preferred).Select(p => p.Identity).ToArray();
-
-// Resolve shared prerequisites together. Subsets can then only select locked versions.
-PackageIdentity[] selected;
 try
 {
-    selected = Solve(catalog.Targets.Keys, candidates, preferred);
+    if (args is not ([] or ["--check"]))
+        throw new InvalidDataException("Use dotnet run --project resolve [-- --check] from the repository root.");
+
+    var input = File.ReadAllText("catalog.json").ReplaceLineEndings("\n");
+    var catalog = JsonSerializer.Deserialize<Catalog>(input, json)!;
+    var plan = new {
+        sourceSha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(input))),
+        packages = Resolve(catalog)
+    };
+    var result = JsonSerializer.Serialize(plan, json).ReplaceLineEndings("\n") + "\n";
+    if (args.Length == 0)
+        File.WriteAllText(output, result);
+    else if (!File.Exists(output) || File.ReadAllText(output).ReplaceLineEndings("\n") != result)
+        throw new InvalidDataException("Stale catalog.lock.json. Run dotnet run --project resolve and review the diff.");
+    Console.WriteLine($"Resolved {plan.packages.Length} packages across {catalog.Profiles.Count} profiles.");
+    return 0;
 }
-catch (NuGetResolverConstraintException conflict)
+catch (Exception error)
 {
-    Console.Error.WriteLine(conflict.Message);
+    Console.Error.WriteLine(error.Message);
     return 1;
 }
-var locked = candidates.Where(p => selected.Contains(p, PackageIdentity.Comparer)).ToArray();
-var plans = new SortedDictionary<string, object>(StringComparer.Ordinal);
-foreach (var target in catalog.Targets.Keys)
-{
-    var dependencies = Solve([target], locked, []).Where(p => p.Id != target).Select(p => packages[p]).ToArray();
-    plans.Add(target, new {
-        versions = dependencies.OrderBy(p => p.Id, StringComparer.Ordinal).ToDictionary(p => p.Id, p => p.Version),
-        components = dependencies.SelectMany(p => p.Components ?? []).Distinct().Order(StringComparer.Ordinal)
-    });
-}
 
-var result = (JsonSerializer.Serialize(new { sourceSha256 = hash, targets = plans }, json) + "\n").ReplaceLineEndings("\n");
-if (args.Length == 0)
-    File.WriteAllText(output, result);
-else if (!File.Exists(output) || File.ReadAllText(output).ReplaceLineEndings("\n") != result)
+static Node[] Resolve(Catalog catalog)
 {
-    Console.Error.WriteLine("Stale dependencies.lock.json. Run dotnet run --project resolve and review the diff.");
-    return 1;
-}
-Console.WriteLine(result);
-return 0;
+    var (profiles, packages) = catalog;
+    foreach (var ids in new[] { profiles.Keys.ToArray(), packages.Keys.ToArray() })
+        if (ids.Length == 0 || ids.Distinct(StringComparer.OrdinalIgnoreCase).Count() != ids.Length ||
+            ids.Any(id => !Regex.IsMatch(id, @"^[a-zA-Z0-9][a-zA-Z0-9._+-]*$")))
+            throw new InvalidDataException("Use unique profile names and package IDs.");
+    var roots = profiles.Values.SelectMany(ids => ids).Distinct().ToArray();
+    if (profiles.Values.Any(p => p.Length == 0) || roots.Any(id => !packages.ContainsKey(id)))
+        throw new InvalidDataException("Each profile must name existing packages.");
 
-static PackageIdentity[] Solve(IEnumerable<string> roots, ResolverPackage[] candidates, PackageIdentity[] preferred)
-{
+    var available = new Dictionary<PackageIdentity, Node>(PackageIdentity.Comparer);
+    var preferred = new List<PackageIdentity>();
+    var candidates = new List<ResolverPackage>();
+    foreach (var (id, p) in packages)
+    {
+        if (p.Via != null && (p.Installer != null || !packages.TryGetValue(p.Via, out var provider) ||
+            provider.Installer != "visualStudio"))
+            throw new InvalidDataException($"Invalid installer for {id} via {p.Via}.");
+        if (p.Installer is not (null or "winget" or "wsl" or "visualStudio"))
+            throw new InvalidDataException($"Unknown installer for {id}.");
+        if (p.Options != null && (p.Version != null || p.Components != null || p.Options.Length == 0 ||
+            p.Options.Count(v => v.Preferred) > 1))
+            throw new InvalidDataException($"Invalid alternatives for {id}.");
+
+        foreach (var option in p.Options ?? [new Option(p.Version, p.Components)])
+        {
+            var rolling = p.Via == null && p.Installer is null or "winget";
+            if (rolling != (option.Version == null) || (p.Via != null) != (option.Components is { Length: > 0 }))
+                throw new InvalidDataException($"Check version and components for {id}. Ordinary WinGet apps are unversioned.");
+
+            var requirements = new Dictionary<string, string>(p.Requires ?? []);
+            if (p.Via != null) requirements.TryAdd(p.Via, "*");
+            var edges = new List<PackageDependency>();
+            foreach (var (dependency, range) in requirements)
+            {
+                if (!packages.TryGetValue(dependency, out var target))
+                    throw new InvalidDataException($"{id} requires unknown package {dependency}.");
+                if (range != "*" && target.Version == null && target.Options == null)
+                    throw new InvalidDataException($"{id} cannot constrain unversioned {dependency}.");
+                edges.Add(new(dependency, range == "*" ? VersionRange.All : VersionRange.Parse(range)));
+            }
+
+            // NuGet needs an identity even for rolling WinGet apps. Never publish that placeholder.
+            var candidate = new ResolverPackage(id, NuGetVersion.Parse(option.Version ?? "0.0.0"), edges, true, false);
+            candidates.Add(candidate);
+            if (option.Preferred) preferred.Add(candidate);
+            available.Add(candidate, new Node(id, p.Installer, option.Version, p.Via, option.Components,
+                requirements.Count == 0 ? null : requirements.Keys.ToArray(), p.Note));
+        }
+    }
+
     var context = new PackageResolverContext(DependencyBehavior.Highest, roots, [], [], preferred,
         candidates, [], NullLogger.Instance);
-    return new PackageResolver().Resolve(context, CancellationToken.None).ToArray();
+    var resolved = new PackageResolver().Resolve(context, CancellationToken.None).Select(p => available[p]).ToArray();
+
+    // Components share one installer invocation. Its prerequisites must include
+    // those of the selected components, even if the base app doesn't need them.
+    var owner = resolved.ToDictionary(p => p.Id, p => p.Via ?? p.Id);
+    var groups = resolved.ToLookup(p => owner[p.Id]);
+    var steps = groups.Select(group => new ResolverPackage(group.Key, new NuGetVersion(0, 0, 0),
+        group.SelectMany(p => p.Requires ?? []).Select(id => owner[id]).Distinct()
+            .Where(id => id != group.Key).Select(id => new PackageDependency(id)), true, false)).ToArray();
+    if (ResolverUtility.FindFirstCircularDependency(steps).Any())
+        throw new InvalidDataException("Grouping components creates a cycle between installers.");
+    return ResolverUtility.TopologicalSort(steps).SelectMany(step => groups[step.Id]).ToArray();
 }
 
-record Catalog(Dictionary<string, Dictionary<string, string>> Targets, Package[] Packages);
-
-record Package(string Id, string Version, Dictionary<string, string>? Requires = null,
-    string[]? Components = null, bool Preferred = false)
-{
-    public PackageIdentity Identity => new(Id, NuGetVersion.Parse(Version));
-    public ResolverPackage Candidate() => new(Id, Identity.Version,
-        (Requires ?? []).Select(d => new PackageDependency(d.Key, VersionRange.Parse(d.Value))),
-        listed: true, absent: false);
-}
+record Catalog(Dictionary<string, string[]> Profiles, Dictionary<string, Package> Packages);
+record Package(string? Installer, string? Version, string? Via, string[]? Components,
+    Dictionary<string, string>? Requires, string? Note, Option[]? Options);
+record Option(string? Version, string[]? Components, bool Preferred = false);
+record Node(string Id, string? Installer, string? Version, string? Via, string[]? Components, string[]? Requires, string? Note);

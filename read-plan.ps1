@@ -1,38 +1,79 @@
-# Reading the plan requires neither a .NET SDK nor network access.
+param([string[]] $Profile, [string[]] $Only, [switch] $List)
+
 $ErrorActionPreference = 'Stop'
-$source = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'dependencies.json')).Replace("`r`n", "`n")
+$source = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'catalog.json')).Replace("`r`n", "`n")
 $sha = [Security.Cryptography.SHA256]::Create()
 try {
     $digest = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($source))).Replace('-', '')
 } finally {
     $sha.Dispose()
 }
-$plan = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'dependencies.lock.json') | ConvertFrom-Json
+$plan = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $PSScriptRoot 'catalog.lock.json') | ConvertFrom-Json
 if ($digest -ne $plan.sourceSha256) {
     throw 'Stale dependency plan. Run dotnet run --project resolve in the repository and review the changes.'
 }
-$vs = $plan.targets.'Microsoft.VisualStudio.Community'
-$minimum = [version]$plan.targets.'Docker.DockerDesktop'.versions.WSL
-$family = ([version]$vs.versions.MSVC).ToString(2)
-$sdkBuild = ([version]$vs.versions.WindowsSDK).Build
-if (!$minimum -or $vs.components -isnot [array] -or
-    !($vs.components -like "Microsoft.VisualStudio.Component.VC.$family.*.x86.x64") -or
-    !($vs.components -like "Microsoft.VisualStudio.Component.VC.$family.*.ATL") -or
-    $vs.components -notcontains "Microsoft.VisualStudio.Component.Windows11SDK.$sdkBuild" -or
-    ($vs.components | Where-Object { $_ -notmatch '^[A-Za-z0-9_.-]+$' })) {
-    throw 'Invalid dependency plan. Regenerate dependencies.lock.json before provisioning.'
+
+$profiles = ($source | ConvertFrom-Json).profiles
+$names = $profiles.PSObject.Properties.Name
+$packages = $plan.packages
+if ($List) {
+    foreach ($name in $names) { Write-Output ("${name}: " + ($profiles.$name -join ', ')) }
+    Write-Output ('Available with -Only: ' + (($packages.id | Sort-Object) -join ', '))
+    return
 }
-# Every locked dependency needs an installer that can also verify it.
-foreach ($target in $plan.targets.PSObject.Properties) {
-    $supported = @('WSL')
-    if ($target.Value.components.Count) {
-        if (($target.Value.components -join ',') -ne ($vs.components -join ',')) {
-            throw "Select the complete Visual Studio toolchain for $($target.Name)."
+
+$requested = if ($Only) {
+    $Only
+} else {
+    if (!$Profile) { $Profile = $names }
+    foreach ($name in $Profile) {
+        if ($name -notin $names) { throw "Unknown profile '$name'. Use -List to see profiles." }
+        $profiles.$name
+    }
+}
+
+# NuGet places prerequisites first. Walk backwards once to mark exactly the
+# packages reachable from this request, even when several profiles share them.
+$selected = @{}
+foreach ($id in $requested) {
+    if ($id -notin $packages.id) { throw "Unknown item '$id'. Use -List to see IDs." }
+    $selected[$id] = $true
+}
+for ($i = $packages.Count - 1; $i -ge 0; $i--) {
+    $item = $packages[$i]
+    if ($selected[$item.id]) {
+        foreach ($dep in $item.requires) { $selected[$dep] = $true }
+    }
+}
+
+# Packages supplied by one installer share a step, a result and a retry.
+$steps = [ordered]@{}
+$owners = @{}
+foreach ($item in $packages) {
+    if (!$selected[$item.id]) { continue }
+    $id = $item.id
+    if (!$item.via) {
+        $steps[$id] = [pscustomobject]@{
+            Id = $id; Installer = $item.installer; Version = $item.version; Note = $item.note
+            Versions = @{}; Components = @(); Requires = @(); Members = @()
         }
-        $supported += 'Unreal.Toolchain', 'MSVC', 'WindowsSDK'
     }
-    foreach ($id in $target.Value.versions.PSObject.Properties.Name) {
-        if ($id -notin $supported) { throw "No installer for $id on $($target.Name)." }
+    $owner = if ($item.via) { $item.via } else { $id }
+    $step = $steps[$owner]
+    if (!$step -or $owners.ContainsKey($id)) { throw "Invalid installer order for $id." }
+    $owners[$id] = $owner
+    $step.Members += $id
+    if ($item.via) {
+        $step.Versions[$id] = $item.version
+        $step.Components += $item.components
+    }
+    foreach ($dep in $item.requires) {
+        $provider = $owners[$dep]
+        if (!$provider) { throw "Missing or out-of-order dependency $dep for $id." }
+        if ($provider -ne $owner -and $provider -notin $step.Requires) { $step.Requires += $provider }
     }
 }
-$plan.targets
+foreach ($id in $selected.Keys) {
+    if (!$owners.ContainsKey($id)) { throw "Missing package $id in the lockfile." }
+}
+$steps.Values

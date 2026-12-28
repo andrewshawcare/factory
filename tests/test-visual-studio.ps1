@@ -4,7 +4,6 @@ $root = Split-Path -Parent $PSScriptRoot
 $temp = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
 $subject = Join-Path $temp 'test copy.ps1'
 $original = ${env:ProgramFiles(x86)}
-$plan = (& (Join-Path $root 'read-plan.ps1')).'Microsoft.VisualStudio.Community'
 $ids = @(
     'Microsoft.VisualStudio.Workload.NativeDesktop', 'Microsoft.VisualStudio.Workload.NativeGame'
     'Microsoft.VisualStudio.Workload.ManagedDesktop', 'Microsoft.VisualStudio.Component.VC.14.50.18.0.x86.x64'
@@ -14,6 +13,13 @@ $ids = @(
 )
 $instancePath = Join-Path $temp 'Visual Studio'
 $kitsRoot = Join-Path $temp 'Windows Kits\10'
+function New-Plan($Components = @(), $Versions = @{}, $Version = '18.0') {
+    [pscustomobject]@{ version = $Version; versions = [pscustomobject]$Versions; components = $Components }
+}
+$bundle = New-Plan $ids @{ MSVC = '14.50.35723'; WindowsSDK = '10.0.26100.0' }
+$compiler = New-Plan $ids[3..4] @{ MSVC = '14.50.35723' }
+$windows = New-Plan @($ids[5]) @{ WindowsSDK = '10.0.26100.0' }
+$bare = New-Plan -Version '17.0'
 function New-Instance($Id = 'A', $Packages = $ids, $Complete = $true, $Restart = $false) {
     $instance = @{
         instanceId = $Id
@@ -45,21 +51,22 @@ function winget.exe {
     $fixture.Action += 'install'
     $options = $args[-1]
     if ($args -notcontains '--no-upgrade' -or $args -notcontains 'Test.Community' -or
-        $options -notlike '*--wait*' -or $options -notlike '*--norestart*') { throw 'Bad bootstrapper options.' }
-    foreach ($id in $ids) { if ($options -notlike "*--add $id*") { throw "Missing $id." } }
+        $options -ne "--quiet --wait --norestart$($fixture.Additions)") { throw "Bad bootstrapper options $options." }
     $global:LASTEXITCODE = $fixture.Code
 }
 function Start-Process {
     param($FilePath, $WorkingDirectory, $ArgumentList, [switch]$Wait, [switch]$PassThru)
     $fixture.Action += 'modify'
-    if (-not $Wait -or -not $PassThru -or $ArgumentList -like '*--wait*' -or
-        $ArgumentList -notlike "modify --installPath `"$instancePath`" *--norestart*") { throw 'Bad modify options.' }
+    if (-not $Wait -or -not $PassThru -or
+        $ArgumentList -ne "modify --installPath `"$instancePath`" --quiet --norestart$($fixture.Additions)") { throw 'Bad modify options.' }
     [pscustomobject]@{ ExitCode = $fixture.Code }
 }
-function Test-Case($Initial, $Expected, $Action = '', $Final = '[]', $Code = 0, $Probe = 0, [switch]$Inspect) {
+function Test-Case($Initial, $Expected, $Action = '', $Final = '[]', $Code = 0, $Probe = 0, [switch]$Inspect, $Plan = $bundle) {
     $fixture = @{ Initial = $Initial; Final = $Final; Code = $Code; Probe = $Probe; Action = ''; Reads = 0 }
+    $fixture.Range = if ($Plan.version -eq '17.0') { '[17.0,18.0)' } else { '[18.0,19.0)' }
+    if ($Plan.components.Count) { $fixture.Additions = ' --add ' + ($Plan.components -join ' --add ') }
     $failure = $null
-    try { $result = @(& $subject -PackageId 'Test.Community' -Plan $plan -Inspect:$Inspect) } catch { $failure = $_.Exception.Message }
+    try { $result = @(& $subject -PackageId 'Test.Community' -Plan $Plan -Inspect:$Inspect) } catch { $failure = $_.Exception.Message }
     if ($failure) {
         if ($Expected -in 'Present', 'Installed', 'Pending', 'Absent' -or $failure -notlike "*$Expected*") { throw $failure }
     } elseif ($Expected -eq 'Absent') {
@@ -79,12 +86,27 @@ try {
     Set-Content -LiteralPath $subject -Value $source.Replace('vswhere.exe', 'vswhere.ps1')
     Set-Content -LiteralPath (Join-Path $directory 'vswhere.ps1') -Value @'
 $fixture.Reads++
+if ($args -notcontains $fixture.Range -or $args -notcontains 'Microsoft.VisualStudio.Product.Community') {
+    throw 'Unexpected product or version filter.'
+}
 if ($fixture.Reads -eq 1) { $fixture.Initial } else { $fixture.Final }
 exit $fixture.Probe
 '@
     $ready = New-Instance
     $partial = New-Instance -Packages $ids[0..7]
     Test-Case '[]' 'Absent' -Inspect
+    Test-Case $ready 'Present' -Plan $bare -Inspect
+    Test-Case '[]' 'Installed' 'install' (New-Instance -Packages @()) -Plan $bare
+
+    foreach ($bad in 'Bad --all', '--includeOptional', "Bad`n", '') {
+        Test-Case '[]' 'Invalid Visual Studio component ID' -Plan (New-Plan @($bad))
+    }
+    Test-Case '[]' 'Invalid Visual Studio plan' -Plan (New-Plan -Version '18.0 --all')
+    Test-Case '[]' 'Invalid MSVC plan' -Plan (New-Plan $ids[3..4] @{ MSVC = '14.50.*' })
+    Test-Case '[]' 'Invalid MSVC plan' -Plan (New-Plan @($ids[3]) @{ MSVC = '14.50.35723' })
+    Test-Case '[]' 'Invalid MSVC plan' -Plan (New-Plan $ids[3..4] @{ MSVC = '14.51.36000' })
+    Test-Case '[]' 'Invalid Windows SDK plan' -Plan (New-Plan @($ids[5]) @{ WindowsSDK = '..\bad' })
+    Test-Case '[]' 'Invalid Windows SDK plan' -Plan (New-Plan @($ids[5]) @{ WindowsSDK = '10.0.28000.0' })
 
     # A newer toolset alongside the selected family cannot satisfy it.
     $tools = Join-Path $instancePath 'VC\Tools\MSVC'
@@ -101,6 +123,9 @@ exit $fixture.Probe
 
     # Servicing updates the product version in place. Only the selected SDK counts.
     Set-Content -LiteralPath $cl -Value '14.50.35740'
+    Test-Case $ready 'Present' -Plan $compiler -Inspect
+    Test-Case '[]' 'Installed' 'install' (New-Instance -Packages $ids[3..4]) -Plan $compiler
+    Test-Case (New-Instance -Packages @($ids[3])) 'Installed' 'modify' $ready -Plan $compiler
     foreach ($header in 'um\windows.h', 'ucrt\corecrt.h') {
         New-Item -ItemType File -Path (Join-Path $kitsRoot "Include\10.0.28000.0\$header") -Force | Out-Null
         Test-Case $ready "Missing $header." -Inspect
@@ -108,6 +133,10 @@ exit $fixture.Probe
     }
     Test-Case $ready 'Present' -Inspect
     Test-Case $partial 'Absent' -Inspect
+    Set-Content -LiteralPath $cl -Value '14.50.35722'
+    Test-Case $ready 'Present' -Plan $windows -Inspect
+    Test-Case '[]' 'Installed' 'install' (New-Instance -Packages @($ids[5])) -Plan $windows
+    Test-Case (New-Instance -Packages @('Microsoft.VisualStudio.Component.Windows11SDK.28000')) 'Installed' 'modify' $ready -Plan $windows
     Set-Content -LiteralPath $cl -Value '14.50.35723'
     Test-Case $ready 'Present'
     Test-Case '[]' 'Installed' 'install' $ready

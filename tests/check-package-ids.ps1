@@ -3,8 +3,11 @@
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 $root = Split-Path -Parent $PSScriptRoot
-$catalog = Import-PowerShellDataFile -LiteralPath (Join-Path $root 'packages.psd1')
-$packageIds = $catalog.Keys | Sort-Object
+$catalog = Get-Content -Raw -LiteralPath (Join-Path $root 'catalog.json') | ConvertFrom-Json
+$packageIds = foreach ($entry in $catalog.packages.PSObject.Properties) {
+    $item = $entry.Value
+    if (!$item.via -and (!$item.installer -or $item.installer -in 'winget', 'visualStudio')) { $entry.Name }
+}
 $query = 'query($owner: String!, $name: String!, $path: String!) { repository(owner: $owner, name: $name) { object(expression: $path) { ... on Tree { entries { name object { ... on Tree { entries { name } } } } } } } }'
 
 $failed = $false

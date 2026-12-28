@@ -1,0 +1,105 @@
+{
+  "profiles": {
+    "Essentials": [
+      "AgileBits.1Password",
+      "Discord.Discord",
+      "Google.Chrome"
+    ],
+    "Development": [
+      "Git.Git",
+      "GitHub.cli",
+      "Anthropic.ClaudeCode",
+      "OpenJS.NodeJS.LTS",
+      "Python.Python.3.13",
+      "astral-sh.uv",
+      "Microsoft.PowerShell",
+      "Microsoft.VisualStudioCode"
+    ],
+    "Unreal": [
+      "Git.Git",
+      "GitHub.cli",
+      "Anthropic.ClaudeCode",
+      "OpenJS.NodeJS.LTS",
+      "Python.Python.3.13",
+      "astral-sh.uv",
+      "EpicGames.EpicGamesLauncher",
+      "Unreal.Toolchain"
+    ],
+    "Containers": [
+      "Docker.DockerDesktop"
+    ],
+    "Streaming": [
+      "Elgato.CameraHub",
+      "Elgato.ControlCenter",
+      "Elgato.StreamDeck",
+      "Elgato.WaveLink",
+      "Streamlabs.Streamlabs"
+    ]
+  },
+  "packages": {
+    "AgileBits.1Password": {},
+    "Discord.Discord": {},
+    "Google.Chrome": {},
+    "Git.Git": {},
+    "GitHub.cli": {},
+    "Anthropic.ClaudeCode": {},
+    "OpenJS.NodeJS.LTS": {},
+    "Python.Python.3.13": {},
+    "astral-sh.uv": {},
+    "Microsoft.PowerShell": {},
+    "Microsoft.VisualStudioCode": {},
+    "Docker.DockerDesktop": {
+      "requires": {
+        "WSL": "2.1.5"
+      },
+      "note": "Installer accepts the Docker agreement and selects WSL 2 without Windows containers"
+    },
+    "EpicGames.EpicGamesLauncher": {},
+    "Microsoft.VisualStudio.Community": {
+      "installer": "visualStudio",
+      "version": "18.0"
+    },
+    "Elgato.CameraHub": {},
+    "Elgato.ControlCenter": {},
+    "Elgato.StreamDeck": {},
+    "Elgato.WaveLink": {},
+    "Streamlabs.Streamlabs": {},
+    "WSL": {
+      "installer": "wsl",
+      "version": "2.1.5"
+    },
+    "Unreal.Toolchain": {
+      "version": "5.9",
+      "via": "Microsoft.VisualStudio.Community",
+      "requires": {
+        "Microsoft.VisualStudio.Community": "[18,19)",
+        "MSVC": "[14.50.35723,14.51)",
+        "WindowsSDK": "[10.0.22621,10.9.99999]"
+      },
+      "components": [
+        "Microsoft.VisualStudio.Workload.NativeDesktop",
+        "Microsoft.VisualStudio.Workload.NativeGame",
+        "Microsoft.VisualStudio.Workload.ManagedDesktop",
+        "Microsoft.VisualStudio.Component.VC.Llvm.Clang",
+        "Microsoft.Component.CodeAnalysis.SDK",
+        "Microsoft.Net.Component.4.8.TargetingPack"
+      ]
+    },
+    "MSVC": {
+      "version": "14.50.35723",
+      "via": "Microsoft.VisualStudio.Community",
+      "components": [
+        "Microsoft.VisualStudio.Component.VC.14.50.18.0.x86.x64",
+        "Microsoft.VisualStudio.Component.VC.14.50.18.0.ATL"
+      ]
+    },
+    "WindowsSDK": {
+      "via": "Microsoft.VisualStudio.Community",
+      "options": [
+        { "version": "10.0.22621.0", "components": ["Microsoft.VisualStudio.Component.Windows11SDK.22621"] },
+        { "version": "10.0.26100.0", "preferred": true, "components": ["Microsoft.VisualStudio.Component.Windows11SDK.26100"] },
+        { "version": "10.0.28000.0", "components": ["Microsoft.VisualStudio.Component.Windows11SDK.28000"] }
+      ]
+    }
+  }
+}

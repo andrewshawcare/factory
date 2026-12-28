@@ -1,8 +1,9 @@
 param(
-    [ValidateNotNullOrEmpty()]
+    [ValidatePattern('\A[A-Za-z0-9][A-Za-z0-9_.-]*\z')]
     [string] $PackageId = 'Microsoft.VisualStudio.Community',
     [switch] $Inspect,
-    $Plan = (& (Join-Path $PSScriptRoot 'read-plan.ps1')).'Microsoft.VisualStudio.Community'
+    [Parameter(Mandatory = $true)]
+    $Plan
 )
 
 $ErrorActionPreference = 'Stop'
@@ -12,15 +13,48 @@ $vswhere = Join-Path $installer 'vswhere.exe'
 $setup = Join-Path $installer 'setup.exe'
 $product = 'Microsoft.VisualStudio.Product.Community'
 
+# Setup accepts a single command line. Each component must be one plain ID.
+$major = ($Plan.version -as [version]).Major
 $components = $Plan.components
-$msvc = [version]$Plan.versions.MSVC
-$family = $msvc.ToString(2)
-$sdk = $Plan.versions.WindowsSDK
+if (!$major -or $components -isnot [array]) { throw 'Invalid Visual Studio plan.' }
+foreach ($id in $components) {
+    if ($id -isnot [string] -or $id -cnotmatch '\A[A-Za-z0-9][A-Za-z0-9_.-]*\z') {
+        throw 'Invalid Visual Studio component ID.'
+    }
+}
+$range = "[$major.0,$($major + 1).0)"
+$msvc = $Plan.versions.MSVC -as [version]
+$sdk = $Plan.versions.WindowsSDK -as [version]
+$compilers = $components -like 'Microsoft.VisualStudio.Component.VC.*.x86.x64'
+if ($null -ne $Plan.versions.MSVC -or $compilers.Count) {
+    if (!$msvc -or $msvc.Build -lt 0 -or $msvc.Revision -ge 0 -or $compilers.Count -ne 1 -or
+        $compilers[0] -notlike "Microsoft.VisualStudio.Component.VC.$($msvc.ToString(2)).*.x86.x64" -or
+        $components -notcontains ($compilers[0] -replace '\.x86\.x64\z', '.ATL')) {
+        throw 'Invalid MSVC plan. Select a three-part version and matching compiler and ATL components.'
+    }
+    $family = $msvc.ToString(2)
+}
+$sdks = $components -like 'Microsoft.VisualStudio.Component.Windows11SDK.*'
+if ($null -ne $Plan.versions.WindowsSDK -or $sdks.Count) {
+    if (!$sdk -or $sdk.Revision -lt 0 -or $sdks.Count -ne 1 -or
+        $sdks[0] -ne "Microsoft.VisualStudio.Component.Windows11SDK.$($sdk.Build)") {
+        throw 'Invalid Windows SDK plan. Select a four-part version and matching SDK component.'
+    }
+}
 
-function Assert-Toolchain($Instance, $Ids) {
+function Test-Components($Instance) {
+    if (!$components.Count) { return $true }
+    if ($Instance.packages -isnot [array] -or !$Instance.packages.Count) {
+        throw 'vswhere.exe could not read the installed packages.'
+    }
+    $ids = foreach ($package in $Instance.packages) {
+        if (!$package.id) { throw 'vswhere.exe returned a package without an ID.' }
+        $package.id
+    }
+
     # Visual Studio can service cl.exe without renaming its toolset directory.
-    if ($Ids -like "Microsoft.VisualStudio.Component.VC.$family.*.x86.x64") {
-        $tools = Join-Path $Instance 'VC\Tools\MSVC'
+    if ($msvc -and $ids -contains $compilers[0]) {
+        $tools = Join-Path $Instance.installationPath 'VC\Tools\MSVC'
         $valid = $false
         foreach ($dir in Get-ChildItem -LiteralPath $tools -Directory -Filter "$family.*") {
             $cl = Get-Item -LiteralPath (Join-Path $dir.FullName 'bin\Hostx64\x64\cl.exe') -ErrorAction SilentlyContinue
@@ -31,7 +65,7 @@ function Assert-Toolchain($Instance, $Ids) {
         }
         if (!$valid) { throw "Update or repair MSVC $family in Visual Studio Installer. Need cl.exe $msvc or newer in that family." }
     }
-    if ($Ids -contains "Microsoft.VisualStudio.Component.Windows11SDK.$(([version]$sdk).Build)") {
+    if ($sdk -and $ids -contains $sdks[0]) {
         $kits = Get-ItemPropertyValue -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots' -Name KitsRoot10
         foreach ($header in 'um\windows.h', 'ucrt\corecrt.h') {
             if (!(Test-Path -LiteralPath (Join-Path $kits "Include\$sdk\$header") -PathType Leaf)) {
@@ -39,6 +73,7 @@ function Assert-Toolchain($Instance, $Ids) {
             }
         }
     }
+    return -not ($components | Where-Object { $ids -notcontains $_ })
 }
 
 function Get-VisualStudio([string] $InstanceId) {
@@ -54,7 +89,7 @@ function Get-VisualStudio([string] $InstanceId) {
     $encoding = [Console]::OutputEncoding
     try {
         [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
-        $lines = & $vswhere -all -sort -products $product -version '[18.0,19.0)' -format json -include packages -utf8
+        $lines = & $vswhere -all -sort -products $product -version $range -format json -include packages -utf8
         $code = $LASTEXITCODE
     } finally {
         [Console]::OutputEncoding = $encoding
@@ -79,15 +114,7 @@ function Get-VisualStudio([string] $InstanceId) {
                 [string]::IsNullOrWhiteSpace($item.installationPath)) {
                 throw 'Check the incomplete installation in Visual Studio Installer. Finish or repair it and rerun.'
             }
-            if ($item.packages -isnot [array] -or -not $item.packages.Count) {
-                throw 'vswhere.exe could not read the installed packages.'
-            }
-            $ids = foreach ($package in $item.packages) {
-                if (-not $package.id) { throw 'vswhere.exe returned a package without an ID.' }
-                $package.id
-            }
-            Assert-Toolchain $item.installationPath $ids
-            $ready = -not ($components | Where-Object { $ids -notcontains $_ })
+            $ready = Test-Components $item
         }
 
         $candidate = [pscustomobject]@{
@@ -102,13 +129,15 @@ function Get-VisualStudio([string] $InstanceId) {
     return $newest
 }
 
-$verified = "Verified Visual Studio components, MSVC $family and SDK $sdk."
+$verified = "Verified Visual Studio Community $major.x."
+if ($msvc) { $verified += " MSVC $family." }
+if ($sdk) { $verified += " Windows SDK $sdk." }
 $restart = 'Restart Windows, then rerun to verify Visual Studio.'
 $before = Get-VisualStudio
 if ($before -and $before.Ready) { return [pscustomobject]@{ State = 'Present'; Detail = $verified } }
 if ($before -and $before.Restart) { return [pscustomobject]@{ State = 'Pending'; Detail = $restart } }
 
-$additions = '--add ' + ($components -join ' --add ')
+$additions = ($components | ForEach-Object { " --add $_" }) -join ''
 $instanceId = ''
 $state = 'Installed'
 if ($before -and !(Test-Path -LiteralPath $setup -PathType Leaf)) {
@@ -118,7 +147,7 @@ if ($Inspect) { return }
 if ($before) {
     $instanceId = $before.Id
     # Only the bootstrapper supports --wait. Start setup outside its own folder.
-    $options = "modify --installPath `"$($before.Path)`" --quiet --norestart $additions"
+    $options = "modify --installPath `"$($before.Path)`" --quiet --norestart$additions"
     $process = Start-Process -FilePath $setup -WorkingDirectory $env:windir -ArgumentList $options -Wait -PassThru
     $code = $process.ExitCode
     if ($null -eq $code) { throw 'Visual Studio setup.exe returned no exit code.' }
@@ -128,7 +157,7 @@ if ($before) {
     $reboot = $code -in 3010, 1641
 } else {
     # WinGet returns its own codes even when the bootstrapper requests a restart.
-    $options = "--quiet --wait --norestart $additions"
+    $options = "--quiet --wait --norestart$additions"
     winget.exe install --source winget --id $PackageId --exact --no-upgrade --override $options | Out-Host
     $code = $LASTEXITCODE
     if ($code -eq -1978335135) { $state = 'Present' } # WinGet already sees the product
@@ -147,5 +176,5 @@ if ($after -and $after.Ready) { return [pscustomobject]@{ State = $state; Detail
 
 [pscustomobject]@{
     State = 'Pending'
-    Detail = "Exit code $code. Components unverified. Check Visual Studio Installer, wait for it to finish and rerun."
+    Detail = "Exit code $code. Setup unverified. Check Visual Studio Installer, wait for it to finish and rerun."
 }
