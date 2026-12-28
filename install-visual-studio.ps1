@@ -1,4 +1,6 @@
-$packageId = "Microsoft.VisualStudio.Community"
+param(
+    [string] $PackageId = 'Microsoft.VisualStudio.Community'
+)
 $productId = "Microsoft.VisualStudio.Product.Community"
 
 # Unreal Engine 5.9 prefers the MSVC 14.50 toolset and refuses 14.51. So the
@@ -18,7 +20,7 @@ $productId = "Microsoft.VisualStudio.Product.Community"
 #   Microsoft.VisualStudio.Component.VC.DiagnosticTools (C++ profiling tools)
 #   and Component.Unreal (Unreal Engine installer) each depend on the latest
 #   toolset in Visual Studio 18.13.2. Component.Unreal installs the Epic
-#   Games Launcher, which has a script of its own.
+#   Games Launcher, which Factory installs separately.
 # - Microsoft.VisualStudio.Component.VC.ASAN is the AddressSanitizer of the
 #   latest toolset. The 14.50 toolset holds an AddressSanitizer of its own.
 # - Microsoft.VisualStudio.Workload.NetCrossPlat is on Epic's page only. The
@@ -112,7 +114,7 @@ if ($completeInstallation) {
     # So the text names the quiet mode itself.
     Write-Host "Visual Studio 2026 Community is not installed. winget installs it with the components of the list."
 
-    winget install --exact --id $packageId --override "--quiet --wait --norestart$additions"
+    winget.exe install --source winget --exact --id $PackageId --override "--quiet --wait --norestart$additions"
 
     # When winget did not start, no exit code exists.
     if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) {
