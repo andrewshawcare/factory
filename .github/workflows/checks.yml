@@ -26,6 +26,9 @@ jobs:
       - name: Parse each script
         shell: pwsh
         run: ./tests/parse-scripts.ps1
+      - name: Test provisioning with simulated installers
+        shell: pwsh
+        run: ./tests/provision.Tests.ps1
       - name: Check each winget package id
         shell: pwsh
         env:
@@ -47,3 +50,6 @@ jobs:
       - name: Parse each script with Windows PowerShell 5.1
         shell: powershell
         run: ./tests/parse-scripts.ps1
+      - name: Test provisioning with simulated installers
+        shell: powershell
+        run: ./tests/provision.Tests.ps1

@@ -1,24 +1,38 @@
-# factory
-Factory provides automated software and configuration provisioning for a Windows workstation.
+# Factory
+
+Rebuild a Windows 11 x64 workstation or install selected tools. Run these commands from Windows PowerShell 5.1 or PowerShell 7.
 
 ## Getting started
 
-1. Run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Unrestricted`
-1. Run `.\provision-workstation.ps1`.
+1. Clone the repository or download its ZIP, review it and extract it. Open PowerShell in the repository folder as the user who will use the apps.
+2. Check `winget --version`. On first sign-in, [App Installer registration](https://learn.microsoft.com/en-us/windows/package-manager/winget/#install-winget) can take a few minutes. If local scripts are blocked and your policy permits, use `Set-ExecutionPolicy -Scope Process RemoteSigned` for this session. Review [downloaded files](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/unblock-file) before unblocking them.
+3. Run `.\provision-workstation.ps1 -List` to see the catalog. Run `.\provision-workstation.ps1` for a full rebuild. Windows may ask for administrator approval. Close Visual Studio before changing its components.
+
+## Select software
+
+```powershell
+.\provision-workstation.ps1 -Profile Development,Streaming
+.\provision-workstation.ps1 -Only Git.Git,GitHub.cli
+.\provision-workstation.ps1 -Only WSL
+```
+
+Use either `-Profile` or `-Only`. Separate names with commas in PowerShell. Factory validates the whole request first and installs shared packages once. The former per-app scripts are replaced by `-Only` and an exact catalog ID.
+
+| Profile | Included software |
+|---|---|
+| Essentials | 1Password, Chrome and Discord |
+| Development | Git, GitHub CLI, Claude Code, Node.js LTS, Python 3.13, uv, PowerShell and VS Code |
+| Containers | WSL 2 and Docker Desktop |
+| Unreal | Git, GitHub CLI, Claude Code, Node.js LTS, Python 3.13, uv, Epic Games Launcher and Visual Studio Community with the components below |
+| Streaming | Elgato Camera Hub, Control Center, Stream Deck, Wave Link and Streamlabs Desktop |
+
+Edit [packages.psd1](packages.psd1) to add a WinGet ID and assign one or more profiles. Factory uses the community source and skips ordinary apps WinGet already recognizes. Factory leaves desktop shortcuts and existing Linux distributions alone. The standalone app removal and taskbar utilities are outside provisioning.
+
+**Docker Desktop is included in a full rebuild.** Selecting Docker also selects WSL 2. Factory requests no Linux distribution. The [Docker Desktop 4.103.0 manifest](https://github.com/microsoft/winget-pkgs/blob/08808447b4551697314753ce2e6fbb0fcdc0ee4b/manifests/d/Docker/DockerDesktop/4.103.0/Docker.DockerDesktop.installer.yaml#L13-L17) passes `--accept-license --backend=wsl-2 --no-windows-containers`. This accepts the Docker agreement, uses WSL 2 and disables Windows containers. [Review Docker's settings](https://docs.docker.com/desktop/setup/install/windows-install/) before running. Future package versions can change these defaults.
 
 ## Game development
 
-Seven of the scripts install the software that you need to develop games with Unreal Engine 5.9 and coding agents.
-
-| Script | Software | What it is for |
-|---|---|---|
-| `install-visual-studio.ps1` | Visual Studio 2026 Community | The compiler, the Windows SDK and the debugger for the C++ code of an Unreal Engine project. |
-| `install-epic-games-launcher.ps1` | Epic Games Launcher | The launcher installs Unreal Engine. |
-| `install-node-js.ps1` | Node.js LTS | Node.js runs the TypeScript tools of a game project. The package id `OpenJS.NodeJS.LTS` installs the newest version that has long-term support. On 2026-12-27, this was version 26.15.1. |
-| `install-python.ps1` | Python 3.13 | The command `python` starts the agent scripts of Unreal Engine. These scripts are in the folder `Engine/Extras/AgentTools` of the engine's source repository, <https://github.com/UnrealEngine/UnrealEngine>. |
-| `install-uv.ps1` | uv | `uv` runs a Python script together with the packages that the script needs. |
-| `install-github-cli.ps1` | GitHub CLI | The command `gh` clones a private repository and opens a pull request. |
-| `install-claude-code.ps1` | Claude Code | Claude Code is the coding agent. |
+Run `.\provision-workstation.ps1 -Profile Unreal` to set up the tools for Unreal Engine 5.9 and coding agents. The launcher installs the engine separately. To run just the compiler setup, use `-Only Microsoft.VisualStudio.Community`.
 
 The script `install-visual-studio.ps1` installs the MSVC 14.50 toolset, because Unreal Engine 5.9 prefers the 14.50 toolset and refuses the 14.51 toolset. It installs no other MSVC toolset. The recommended components of a workload include the latest toolset, so the script does not install them. In Visual Studio 18.13.2, the latest toolset is MSVC 14.52.
 
@@ -58,8 +72,6 @@ After the scripts finish, a person must do five steps:
 
 ## Checks
 
-The workflow `Checks` parses each script twice, once with PowerShell 7 and once with Windows PowerShell 5.1. On a new Windows 11, Windows PowerShell 5.1 runs the scripts. No check runs an install script.
-
-The workflow also makes sure that the winget community repository, `microsoft/winget-pkgs`, still has a package for each package id in an install script. An id has a package if the folder of one of its versions holds an installer manifest. Each install script must give its package id in a line of the form `$packageId = "Publisher.Package"`. The only exception is `install-wsl.ps1`, which installs without `winget`.
+The workflow checks PowerShell syntax and exercises selection with simulated installers on Windows PowerShell 5.1 and PowerShell 7. It also checks each catalog ID for a version containing an installer manifest in [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs). A manifest check cannot prove that installation works on a particular PC.
 
 The workflow runs on each pull request, on each push to `master` and once a week. If the repository has no activity for 60 days, GitHub turns off the weekly run. To turn it on again, open the Actions page of the repository, select the workflow `Checks` and then select **Enable workflow**.
