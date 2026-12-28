@@ -45,11 +45,33 @@ $selected = @(foreach ($id in $ids) {
     }
 })
 
-if ('WSL' -in $Only -or 'Docker.DockerDesktop' -in $selected) {
+$plans = & (Join-Path $PSScriptRoot 'read-plan.ps1')
+$vsId = 'Microsoft.VisualStudio.Community'
+$vsPlan = $plans.$vsId
+$minimum = $plans.'Docker.DockerDesktop'.versions.WSL
+$needsWsl = @($selected | Where-Object { $plans.$_.versions.WSL })
+if ('WSL' -in $Only -or $needsWsl.Count) {
     $selected = @('WSL') + $selected
 }
 if (!$WhatIfPreference -and ($selected -ne 'WSL') -and !(Get-Command winget.exe -ErrorAction SilentlyContinue)) {
     throw 'WinGet is unavailable. Check App Installer registration and reopen PowerShell.'
+}
+
+# Probe every selected prerequisite before the first change. A null result
+# means the installer has work to do. Preserve ready and reboot results.
+$checked = @{}
+if (!$WhatIfPreference) {
+    try {
+        if ($vsId -in $selected) {
+            $checked[$vsId] = & (Join-Path $PSScriptRoot 'install-visual-studio.ps1') -Plan $vsPlan -Inspect
+        }
+        if ('WSL' -in $selected) {
+            $checked['WSL'] = & (Join-Path $PSScriptRoot 'install-wsl.ps1') -Minimum $minimum -Inspect
+        }
+    } catch {
+        Write-Error "Preflight failed. No changes made. $($_.Exception.Message)" -ErrorAction Continue
+        exit 1
+    }
 }
 
 function Install-App($Id) {
@@ -67,28 +89,30 @@ function Install-App($Id) {
 $wslReady = $false
 $results = foreach ($id in $selected) {
     $action = switch ($id) {
-        'WSL' { 'Check or enable WSL 2 without a Linux distribution' }
+        'WSL' { "Check or enable WSL 2 ($minimum or later) without a Linux distribution" }
         'Docker.DockerDesktop' { 'Install if missing (installer accepts the Docker license and uses WSL 2)' }
-        'Microsoft.VisualStudio.Community' { 'Check or add the Unreal Engine components' }
+        $vsId { "Check or add MSVC $($vsPlan.versions.MSVC) or newer in the same family and SDK $($vsPlan.versions.WindowsSDK)" }
         default { 'Install if missing' }
     }
     try {
-        if (!$WhatIfPreference -and $id -eq 'Docker.DockerDesktop' -and !$wslReady) {
+        if (!$WhatIfPreference -and $id -in $needsWsl -and !$wslReady) {
             $result = [pscustomobject]@{ State = 'Deferred'; Detail = 'Requires WSL 2.' }
         } elseif (!$PSCmdlet.ShouldProcess($id, $action)) {
             if ($WhatIfPreference) { continue }
             $result = [pscustomobject]@{ State = 'Deferred'; Detail = 'Declined.' }
+        } elseif ($checked[$id]) {
+            $result = $checked[$id]
         } elseif ($id -eq 'WSL') {
-            $result = & (Join-Path $PSScriptRoot 'install-wsl.ps1')
-            $wslReady = $result.State -in 'Present', 'Installed'
-        } elseif ($id -eq 'Microsoft.VisualStudio.Community') {
-            $result = & (Join-Path $PSScriptRoot 'install-visual-studio.ps1') -PackageId $id
+            $result = & (Join-Path $PSScriptRoot 'install-wsl.ps1') -Minimum $minimum
+        } elseif ($id -eq $vsId) {
+            $result = & (Join-Path $PSScriptRoot 'install-visual-studio.ps1') -Plan $vsPlan
         } else {
             $result = Install-App $id
         }
     } catch {
         $result = [pscustomobject]@{ State = 'Failed'; Detail = $_.Exception.Message }
     }
+    if ($id -eq 'WSL') { $wslReady = $result.State -in 'Present', 'Installed' }
     [pscustomobject]@{ Target = $id; State = $result.State; Detail = $result.Detail }
 }
 

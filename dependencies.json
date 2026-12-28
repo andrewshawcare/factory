@@ -1,0 +1,49 @@
+{
+  "targets": {
+    "Docker.DockerDesktop": { "WSL": "2.1.5" },
+    "Microsoft.VisualStudio.Community": { "Unreal.Toolchain": "[5.9]" }
+  },
+  "packages": [
+    {
+      "id": "Unreal.Toolchain",
+      "version": "5.9",
+      "requires": {
+        "MSVC": "[14.50.35723,14.51)",
+        "WindowsSDK": "[10.0.22621,10.9.99999]"
+      },
+      "components": [
+        "Microsoft.VisualStudio.Workload.NativeDesktop",
+        "Microsoft.VisualStudio.Workload.NativeGame",
+        "Microsoft.VisualStudio.Workload.ManagedDesktop",
+        "Microsoft.VisualStudio.Component.VC.Llvm.Clang",
+        "Microsoft.Component.CodeAnalysis.SDK",
+        "Microsoft.Net.Component.4.8.TargetingPack"
+      ]
+    },
+    {
+      "id": "MSVC",
+      "version": "14.50.35723",
+      "components": [
+        "Microsoft.VisualStudio.Component.VC.14.50.18.0.x86.x64",
+        "Microsoft.VisualStudio.Component.VC.14.50.18.0.ATL"
+      ]
+    },
+    {
+      "id": "WindowsSDK",
+      "version": "10.0.22621.0",
+      "components": ["Microsoft.VisualStudio.Component.Windows11SDK.22621"]
+    },
+    {
+      "id": "WindowsSDK",
+      "version": "10.0.26100.0",
+      "preferred": true,
+      "components": ["Microsoft.VisualStudio.Component.Windows11SDK.26100"]
+    },
+    {
+      "id": "WindowsSDK",
+      "version": "10.0.28000.0",
+      "components": ["Microsoft.VisualStudio.Component.Windows11SDK.28000"]
+    },
+    { "id": "WSL", "version": "2.1.5" }
+  ]
+}

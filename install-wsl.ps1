@@ -1,6 +1,10 @@
+param(
+    [switch] $Inspect,
+    [version] $Minimum = (& (Join-Path $PSScriptRoot 'read-plan.ps1')).'Docker.DockerDesktop'.versions.WSL
+)
+
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
-$minimum = [version]'2.1.5' # Docker Desktop's WSL 2 backend
 $state = 'Present'
 $restart = [pscustomobject]@{ State = 'Pending'; Detail = 'Restart Windows and rerun Factory to verify WSL 2.' }
 
@@ -26,7 +30,9 @@ if (!$platform -or $platform.InstallState -notin 1, 2, 3) {
 
 # Avoid invoking the Windows bootstrap prompt as a version probe.
 $service = Get-WslService
+if ($service -and $service.StartMode -eq 'Disabled') { throw 'WslService is disabled. Check Windows service settings.' }
 if (!$service -or $platform.InstallState -ne 1) {
+    if ($Inspect) { return }
     wsl.exe --install --no-distribution | Out-Host
     if ($LASTEXITCODE -notin 0, 3010) {
         throw "wsl.exe --install --no-distribution exited with code $LASTEXITCODE. Check administrator access."
@@ -35,10 +41,10 @@ if (!$service -or $platform.InstallState -ne 1) {
     if ($platform.InstallState -ne 1 -or $LASTEXITCODE -eq 3010) { return $restart }
     $service = Get-WslService
     if (!$service) { throw 'wsl.exe --install returned 0 but WslService is missing.' }
+    if ($service.StartMode -eq 'Disabled') { throw 'WslService is disabled. Check Windows service settings.' }
     $state = 'Installed'
 }
 
-if ($service.StartMode -eq 'Disabled') { throw 'WslService is disabled. Check Windows service settings.' }
 $hostSystem = Get-CimInstance -ClassName Win32_ComputerSystem
 if (!$hostSystem -or $null -eq $hostSystem.HypervisorPresent) { throw 'Cannot verify the Windows hypervisor.' }
 if (!$hostSystem.HypervisorPresent) {
@@ -47,6 +53,7 @@ if (!$hostSystem.HypervisorPresent) {
 
 $version = Get-WslVersion
 if ($version -lt $minimum) {
+    if ($Inspect) { return }
     wsl.exe --update | Out-Host
     if ($LASTEXITCODE -eq 3010) { return $restart }
     if ($LASTEXITCODE -ne 0) { throw "wsl.exe --update exited with code $LASTEXITCODE." }

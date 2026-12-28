@@ -9,6 +9,7 @@ $wingetCode = 0
 $platformState = 1
 $wsl = @{ Version = '2.1.5.0' }
 $updateVersion = '3.0.5.0'
+$vsFailure = $false
 
 function winget.exe {
     $package = $args[4]
@@ -47,10 +48,19 @@ New-Item -ItemType Directory -Path $temp | Out-Null
 Push-Location ([IO.Path]::GetTempPath())
 try {
     $env:PATH = $temp
-    foreach ($file in 'packages.psd1', 'provision-workstation.ps1', 'install-wsl.ps1') {
+    foreach ($file in 'packages.psd1', 'provision-workstation.ps1', 'install-wsl.ps1',
+        'read-plan.ps1', 'dependencies.json', 'dependencies.lock.json') {
         Copy-Item -LiteralPath (Join-Path $root $file) -Destination $temp
     }
-    Set-Content (Join-Path $temp 'install-visual-studio.ps1') 'param($PackageId) $calls.Add($PackageId); [pscustomobject]@{State="Present";Detail=""}'
+    Set-Content (Join-Path $temp 'install-visual-studio.ps1') @'
+param([switch] $Inspect, $Plan)
+if ($Inspect) {
+    if ($vsFailure) { throw 'Incompatible toolchain' }
+    return
+}
+$calls.Add('Microsoft.VisualStudio.Community')
+[pscustomobject]@{State='Installed';Detail=''}
+'@
     Set-Content (Join-Path $temp 'install-decoy.ps1') 'throw "Unexpected file discovery"'
 
     $catalog = Import-PowerShellDataFile -LiteralPath (Join-Path $temp 'packages.psd1')
@@ -97,18 +107,30 @@ try {
     $retryMessage = & $runner -Only Docker.DockerDesktop,Git.Git 6>&1
     if (($retryMessage -join '') -notlike '* -Only WSL,Docker.DockerDesktop') { throw "Unexpected retry command: $retryMessage" }
     if ($LASTEXITCODE -ne 2) { throw 'A restart must defer Docker even after WSL returns zero.' }
-    Assert-Calls WSL,EnablePlatform,Git.Git
+    Assert-Calls WSL,WSL,EnablePlatform,Git.Git
     $platformState = 1
     $wsl.Version = '2.0.0.0'
     & $runner -Only Docker.DockerDesktop
     if ($LASTEXITCODE -ne 0) { throw 'Docker should run after WSL reaches the minimum.' }
-    Assert-Calls WSL,UpdateWSL,Docker.DockerDesktop
+    Assert-Calls WSL,WSL,UpdateWSL,Docker.DockerDesktop
     & $runner -Only WSL
     Assert-Calls WSL
     $wsl.Version = 'unknown'
-    & $runner -Only Docker.DockerDesktop
-    if ($LASTEXITCODE -ne 1) { throw 'A failed WSL probe must block Docker.' }
+    & $runner -Only Docker.DockerDesktop,Git.Git 2>$null
+    if ($LASTEXITCODE -ne 1) { throw 'A failed probe must block all changes.' }
     Assert-Calls WSL
+    $vsFailure = $true
+    & $runner -Only Git.Git,Microsoft.VisualStudio.Community 2>$null
+    if ($LASTEXITCODE -ne 1) { throw 'The incompatible toolchain was missed.' }
+    Assert-Calls @()
+    & $runner -Only Git.Git
+    Assert-Calls Git.Git
+
+    Add-Content (Join-Path $temp 'dependencies.json') ' '
+    $rejected = $false
+    try { & $runner } catch { $rejected = $_.Exception.Message -like 'Stale dependency plan*' }
+    if (!$rejected) { throw 'A stale lock must fail before any install.' }
+    Assert-Calls @()
 } finally {
     $env:PATH = $oldPath
     Pop-Location

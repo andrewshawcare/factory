@@ -1,6 +1,8 @@
 param(
     [ValidateNotNullOrEmpty()]
-    [string] $PackageId = 'Microsoft.VisualStudio.Community'
+    [string] $PackageId = 'Microsoft.VisualStudio.Community',
+    [switch] $Inspect,
+    $Plan = (& (Join-Path $PSScriptRoot 'read-plan.ps1')).'Microsoft.VisualStudio.Community'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -10,25 +12,34 @@ $vswhere = Join-Path $installer 'vswhere.exe'
 $setup = Join-Path $installer 'setup.exe'
 $product = 'Microsoft.VisualStudio.Product.Community'
 
-# UE 5.9 prefers MSVC 14.50. See Engine/Config/Windows/Windows_SDK.json
-# and Epic's "Setting Up Visual Studio". Keep the versioned tools and ATL.
-# In the VS 18.13.2 catalog, recommended components pull in the latest
-# toolset (14.52), as do Component.Unreal.Ide, Component.Unreal.Debugger,
-# Microsoft.VisualStudio.Component.VC.DiagnosticTools and Component.Unreal.
-# Factory installs the Epic launcher separately. MSVC 14.50 has its own
-# AddressSanitizer. NetCrossPlat is absent from the engine's list, and
-# Community already requires CoreEditor.
-$components = @(
-    'Microsoft.VisualStudio.Workload.NativeDesktop'
-    'Microsoft.VisualStudio.Workload.NativeGame'
-    'Microsoft.VisualStudio.Workload.ManagedDesktop'
-    'Microsoft.VisualStudio.Component.VC.14.50.18.0.x86.x64'
-    'Microsoft.VisualStudio.Component.VC.14.50.18.0.ATL'
-    'Microsoft.VisualStudio.Component.Windows11SDK.26100'
-    'Microsoft.VisualStudio.Component.VC.Llvm.Clang'
-    'Microsoft.Component.CodeAnalysis.SDK'
-    'Microsoft.Net.Component.4.8.TargetingPack'
-)
+$components = $Plan.components
+$msvc = [version]$Plan.versions.MSVC
+$family = $msvc.ToString(2)
+$sdk = $Plan.versions.WindowsSDK
+
+function Assert-Toolchain($Instance, $Ids) {
+    # Visual Studio can service cl.exe without renaming its toolset directory.
+    if ($Ids -like "Microsoft.VisualStudio.Component.VC.$family.*.x86.x64") {
+        $tools = Join-Path $Instance 'VC\Tools\MSVC'
+        $valid = $false
+        foreach ($dir in Get-ChildItem -LiteralPath $tools -Directory -Filter "$family.*") {
+            $cl = Get-Item -LiteralPath (Join-Path $dir.FullName 'bin\Hostx64\x64\cl.exe') -ErrorAction SilentlyContinue
+            if (!$cl) { continue }
+            $info = $cl.VersionInfo
+            $version = [version]::new($info.ProductMajorPart, $info.ProductMinorPart, $info.ProductBuildPart)
+            if ($version.ToString(2) -eq $family -and $version -ge $msvc) { $valid = $true; break }
+        }
+        if (!$valid) { throw "Update or repair MSVC $family in Visual Studio Installer. Need cl.exe $msvc or newer in that family." }
+    }
+    if ($Ids -contains "Microsoft.VisualStudio.Component.Windows11SDK.$(([version]$sdk).Build)") {
+        $kits = Get-ItemPropertyValue -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots' -Name KitsRoot10
+        foreach ($header in 'um\windows.h', 'ucrt\corecrt.h') {
+            if (!(Test-Path -LiteralPath (Join-Path $kits "Include\$sdk\$header") -PathType Leaf)) {
+                throw "Repair Windows SDK $sdk. Missing $header."
+            }
+        }
+    }
+}
 
 function Get-VisualStudio([string] $InstanceId) {
     if (-not (Test-Path -LiteralPath $vswhere -PathType Leaf)) {
@@ -75,6 +86,7 @@ function Get-VisualStudio([string] $InstanceId) {
                 if (-not $package.id) { throw 'vswhere.exe returned a package without an ID.' }
                 $package.id
             }
+            Assert-Toolchain $item.installationPath $ids
             $ready = -not ($components | Where-Object { $ids -notcontains $_ })
         }
 
@@ -90,7 +102,7 @@ function Get-VisualStudio([string] $InstanceId) {
     return $newest
 }
 
-$verified = 'Verified all required Visual Studio 2026 Community components.'
+$verified = "Verified Visual Studio components, MSVC $family and SDK $sdk."
 $restart = 'Restart Windows, then rerun to verify Visual Studio.'
 $before = Get-VisualStudio
 if ($before -and $before.Ready) { return [pscustomobject]@{ State = 'Present'; Detail = $verified } }
@@ -99,11 +111,12 @@ if ($before -and $before.Restart) { return [pscustomobject]@{ State = 'Pending';
 $additions = '--add ' + ($components -join ' --add ')
 $instanceId = ''
 $state = 'Installed'
+if ($before -and !(Test-Path -LiteralPath $setup -PathType Leaf)) {
+    throw 'setup.exe is missing. Repair the Visual Studio Installer and rerun.'
+}
+if ($Inspect) { return }
 if ($before) {
     $instanceId = $before.Id
-    if (-not (Test-Path -LiteralPath $setup -PathType Leaf)) {
-        throw 'setup.exe is missing. Repair the Visual Studio Installer and rerun.'
-    }
     # Only the bootstrapper supports --wait. Start setup outside its own folder.
     $options = "modify --installPath `"$($before.Path)`" --quiet --norestart $additions"
     $process = Start-Process -FilePath $setup -WorkingDirectory $env:windir -ArgumentList $options -Wait -PassThru

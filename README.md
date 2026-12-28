@@ -31,6 +31,26 @@ Edit [packages.psd1](packages.psd1) to add a WinGet ID and assign one or more pr
 
 **Docker Desktop is included in a full rebuild.** Selecting Docker also selects WSL 2. Factory requests no Linux distribution. The [Docker Desktop 4.103.0 manifest](https://github.com/microsoft/winget-pkgs/blob/08808447b4551697314753ce2e6fbb0fcdc0ee4b/manifests/d/Docker/DockerDesktop/4.103.0/Docker.DockerDesktop.installer.yaml#L13-L17) passes `--accept-license --backend=wsl-2 --no-windows-containers`. This accepts the Docker agreement, uses WSL 2 and disables Windows containers. [Review Docker's settings](https://docs.docker.com/desktop/setup/install/windows-install/) before running. Future package versions can change these defaults.
 
+## Dependency plan
+
+Factory reads [dependencies.lock.json](dependencies.lock.json) on the PC. A preview shows the selected versions without probing Windows. On a real run, Factory inspects the selected prerequisites before changing anything. If an inspection fails, repair the reported problem and rerun. Missing components can be added. Existing compatible tools stay in place.
+
+### Updating requirements
+
+Edit [dependencies.json](dependencies.json) when a requirement spans installers. Each target uses a catalog ID. Each package describes a supported capability, its [NuGet version ranges](https://learn.microsoft.com/nuget/concepts/package-versioning#version-ranges) and the Visual Studio components that provide it, if applicable. A preferred version may yield to another compatible choice. The WSL version is a minimum. The MSVC version is the minimum serviced build in that compiler family. The SDK version identifies the exact header directory.
+
+Use a .NET 10 SDK on the maintainer machine to refresh the plan from the repository root.
+
+```powershell
+dotnet restore resolve --locked-mode
+dotnet run --project resolve --no-restore
+git diff -- dependencies.json dependencies.lock.json
+```
+
+[NuGet.Resolver](https://www.nuget.org/packages/NuGet.Resolver) chooses versions for all targets together, so profiles can be combined. Each target then gets just its own prerequisites at those versions. Conflicts leave the existing lock intact. Commit the manifest and generated plan together. CI regenerates the plan in memory and rejects drift. The separate [NuGet lock](resolve/packages.lock.json) pins the resolver's own dependencies.
+
+The plan covers WSL and Visual Studio components. A new kind of prerequisite needs a way to inspect and install it in PowerShell. WinGet applications and installer payloads still receive upstream updates. No .NET SDK or NuGet restore is needed for provisioning.
+
 ## Reboots and retries
 
 `-WhatIf` previews the selected operations, including prerequisites. It does not launch installers, inspect the live machine or predict exactly which apps WinGet will recognize. Use it with a full run, `-Profile` or `-Only`.
@@ -51,17 +71,9 @@ Windows can require administrator access to enable WSL or modify Visual Studio. 
 
 Run `.\provision-workstation.ps1 -Profile Unreal` to set up the tools for Unreal Engine 5.9 and coding agents. The launcher installs the engine separately. To run just the compiler setup, use `-Only Microsoft.VisualStudio.Community`.
 
-The script `install-visual-studio.ps1` installs the MSVC 14.50 toolset, because Unreal Engine 5.9 prefers the 14.50 toolset and refuses the 14.51 toolset. It installs no other MSVC toolset. The recommended components of a workload include the latest toolset, so the script does not install them. In Visual Studio 18.13.2, the latest toolset is MSVC 14.52.
+The catalog translates [Epic's setup guidance](https://dev.epicgames.com/documentation/en-us/unreal-engine/setting-up-visual-studio-development-environment-for-cplusplus-projects-in-unreal-engine?application_version=5.9) and the engine's `Engine/Config/Windows/Windows_SDK.json` into a VS 2026 toolchain. Review both when updating Unreal. Factory requests MSVC 14.50 with matching ATL, requires a compiler product version of at least 14.50.35723 in that family, and prefers SDK 10.0.26100.0. Compiler servicing can leave an older directory name in place.
 
-For Unreal Engine 5.9, Epic's page "Setting Up Visual Studio" or the engine's file `Engine/Config/Windows/Windows_SDK.json` names each of the parts below. The script also leaves out these parts:
-
-- Visual Studio Tools for Unreal Engine, the Visual Studio debugger tools for Unreal Engine Blueprints, the C++ profiling tools and the Unreal Engine installer. In Visual Studio 18.13.2, each of these four components depends on the latest toolset.
-- The C++ AddressSanitizer. This component belongs to the latest toolset. The 14.50 toolset has its own AddressSanitizer.
-- The workload ".NET Multi-platform App UI development". Epic's page names this workload, but the engine's file does not.
-
-For each part that the script leaves out, a comment in the script gives the reason.
-
-If you want to use one of the four components, add it in the Visual Studio Installer. The Visual Studio Installer then also installs the latest toolset, so UnrealBuildTool must choose between two toolsets. According to its source code, UnrealBuildTool chooses the 14.50 toolset. No build has confirmed this choice for this repository.
+Factory omits recommended components and optional integrations that pull in the latest compiler. Additional toolsets can coexist. A successful check verifies the files and components. Build an Unreal C++ project to confirm which compiler UnrealBuildTool actually selects.
 
 When you open your first Unreal Engine C++ project, the Solution Explorer of Visual Studio can show a warning about missing components. If you select **Install** in that warning, Visual Studio also installs the latest toolset, because the engine's file suggests that toolset.
 
@@ -76,6 +88,8 @@ After provisioning the Unreal tools, complete these steps.
 
 ## Checks
 
-Run `./tests/provision.Tests.ps1` for the offline checks. The workflow parses PowerShell scripts and tests selection, preview, retries, WSL and Visual Studio with simulated installers under Windows PowerShell 5.1 and PowerShell 7. It also checks each catalog ID for a version containing an installer manifest in [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs). A manifest check cannot prove that installation works on a particular PC.
+Run `./tests/provision.Tests.ps1` for the offline checks. The workflow parses PowerShell scripts and tests selection, preflight, preview, retries, WSL and Visual Studio with simulated installers under Windows PowerShell 5.1 and PowerShell 7. It also checks each catalog ID for a version containing an installer manifest in [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs). A manifest check cannot prove that installation works on a particular PC.
+
+To check the plan without rewriting it, run `dotnet run --project resolve -- --check` followed by `pwsh -File tests/resolve.Tests.ps1`. These tests exercise shared dependencies, incompatible preferences and conflicts.
 
 The workflow runs on each pull request, on each push to `master` and once a week. If the repository has no activity for 60 days, GitHub turns off the weekly run. To turn it on again, open the Actions page of the repository, select the workflow `Checks` and then select **Enable workflow**.
