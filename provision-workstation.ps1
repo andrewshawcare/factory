@@ -1,4 +1,4 @@
-[CmdletBinding(DefaultParameterSetName = 'Profiles', PositionalBinding = $false)]
+[CmdletBinding(SupportsShouldProcess, DefaultParameterSetName = 'Profiles', PositionalBinding = $false)]
 param(
     [Parameter(ParameterSetName = 'Profiles')]
     [ValidateNotNullOrEmpty()]
@@ -45,23 +45,58 @@ $selected = @(foreach ($id in $ids) {
     }
 })
 
-if ($selected.Count -and !(Get-Command winget.exe -ErrorAction SilentlyContinue)) {
+if ('WSL' -in $Only -or 'Docker.DockerDesktop' -in $selected) {
+    $selected = @('WSL') + $selected
+}
+if (!$WhatIfPreference -and ($selected -ne 'WSL') -and !(Get-Command winget.exe -ErrorAction SilentlyContinue)) {
     throw 'WinGet is unavailable. Check App Installer registration and reopen PowerShell.'
 }
-if ('WSL' -in $Only -or 'Docker.DockerDesktop' -in $selected) {
-    & (Join-Path $PSScriptRoot 'install-wsl.ps1')
-}
 
-foreach ($id in $selected) {
-    if ($id -eq 'Microsoft.VisualStudio.Community') {
-        & (Join-Path $PSScriptRoot 'install-visual-studio.ps1') -PackageId $id
-        continue
-    }
-
-    winget.exe install --source winget --id $id --exact --silent --no-upgrade
+function Install-App($Id) {
+    winget.exe install --source winget --id $Id --exact --silent --no-upgrade | Out-Host
     $code = $LASTEXITCODE
-    # APPINSTALLER_CLI_ERROR_PACKAGE_ALREADY_INSTALLED is expected with --no-upgrade.
-    if ($code -eq -1978335135) { Write-Host "$id is already installed." }
-    elseif ($code -ne 0) { throw "WinGet failed for $id with exit code $code." }
+    # WinGet uses 0x8A150061 for --no-upgrade skips, distinct from installer conflicts.
+    if ($code -eq 0) { return [pscustomobject]@{ State = 'Installed'; Detail = '' } }
+    if ($code -eq -1978335135) { return [pscustomobject]@{ State = 'Present'; Detail = '' } }
+    if ($code -in -1978334967, -1978334966, -1978334965) {
+        return [pscustomobject]@{ State = 'Pending'; Detail = "WinGet $code. Rerun after restarting Windows." }
+    }
+    throw "WinGet exited with code $code."
 }
-exit 0
+
+$wslReady = $false
+$results = foreach ($id in $selected) {
+    $action = switch ($id) {
+        'WSL' { 'Check or enable WSL 2 without a Linux distribution' }
+        'Docker.DockerDesktop' { 'Install if missing (installer accepts the Docker license and uses WSL 2)' }
+        'Microsoft.VisualStudio.Community' { 'Check or add the Unreal Engine components' }
+        default { 'Install if missing' }
+    }
+    try {
+        if (!$WhatIfPreference -and $id -eq 'Docker.DockerDesktop' -and !$wslReady) {
+            $result = [pscustomobject]@{ State = 'Deferred'; Detail = 'Requires WSL 2.' }
+        } elseif (!$PSCmdlet.ShouldProcess($id, $action)) {
+            if ($WhatIfPreference) { continue }
+            $result = [pscustomobject]@{ State = 'Deferred'; Detail = 'Declined.' }
+        } elseif ($id -eq 'WSL') {
+            $result = & (Join-Path $PSScriptRoot 'install-wsl.ps1')
+            $wslReady = $result.State -in 'Present', 'Installed'
+        } elseif ($id -eq 'Microsoft.VisualStudio.Community') {
+            $result = & (Join-Path $PSScriptRoot 'install-visual-studio.ps1') -PackageId $id
+        } else {
+            $result = Install-App $id
+        }
+    } catch {
+        $result = [pscustomobject]@{ State = 'Failed'; Detail = $_.Exception.Message }
+    }
+    [pscustomobject]@{ Item = $id; State = $result.State; Detail = $result.Detail }
+}
+
+if ($WhatIfPreference) { exit 0 }
+$results | Format-Table State, Item, Detail -Wrap -AutoSize | Out-Host
+$retry = @($results | Where-Object { $_.State -notin 'Present', 'Installed' })
+if (!$retry.Count) { exit 0 }
+
+Write-Host ("Retry in PowerShell: & '{0}' -Only {1}" -f $PSCommandPath.Replace("'", "''"), ($retry.Item -join ','))
+if ($retry.State -contains 'Failed') { exit 1 }
+exit 2
