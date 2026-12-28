@@ -7,7 +7,7 @@ $runner = Join-Path $temp 'provision-workstation.ps1'
 $calls = New-Object 'System.Collections.Generic.List[string]'
 $wingetCode = 0
 $platformState = 1
-$wslVersion = '2.1.5.0'
+$wsl = @{ Version = '2.1.5.0' }
 $updateVersion = '3.0.5.0'
 
 function winget.exe {
@@ -30,8 +30,8 @@ function wsl.exe {
     $global:LASTEXITCODE = 0
     switch ($args -join ' ') {
         '--install --no-distribution' { $calls.Add('EnablePlatform') }
-        '--version' { "WSL: " + ($wslVersion.ToCharArray() -join [char]0) }
-        '--update' { $calls.Add('UpdateWSL'); $script:wslVersion = $updateVersion }
+        '--version' { "WSL: " + ($wsl.Version.ToCharArray() -join [char]0) }
+        '--update' { $calls.Add('UpdateWSL'); $wsl.Version = $updateVersion }
         default { throw "Unexpected WSL request: $args" }
     }
 }
@@ -87,23 +87,25 @@ try {
     Assert-Calls Git.Git
 
     $wingetCode = -1978334963 # Installer conflict is distinct from a --no-upgrade skip.
-    & $runner -Only Git.Git,GitHub.cli
+    $retryMessage = & $runner -Only Git.Git,GitHub.cli 6>&1
+    if (($retryMessage -join '') -notlike '* -Only Git.Git') { throw "Unexpected retry command: $retryMessage" }
     if ($LASTEXITCODE -ne 1) { throw 'The last success masked an earlier failure.' }
     Assert-Calls Git.Git,GitHub.cli
 
     $wingetCode = 0
     $platformState = 2
-    & $runner -Only Docker.DockerDesktop,Git.Git
+    $retryMessage = & $runner -Only Docker.DockerDesktop,Git.Git 6>&1
+    if (($retryMessage -join '') -notlike '* -Only WSL,Docker.DockerDesktop') { throw "Unexpected retry command: $retryMessage" }
     if ($LASTEXITCODE -ne 2) { throw 'A restart must defer Docker even after WSL returns zero.' }
     Assert-Calls WSL,EnablePlatform,Git.Git
     $platformState = 1
-    $wslVersion = '2.0.0.0'
+    $wsl.Version = '2.0.0.0'
     & $runner -Only Docker.DockerDesktop
     if ($LASTEXITCODE -ne 0) { throw 'Docker should run after WSL reaches the minimum.' }
     Assert-Calls WSL,UpdateWSL,Docker.DockerDesktop
     & $runner -Only WSL
     Assert-Calls WSL
-    $wslVersion = 'unknown'
+    $wsl.Version = 'unknown'
     & $runner -Only Docker.DockerDesktop
     if ($LASTEXITCODE -ne 1) { throw 'A failed WSL probe must block Docker.' }
     Assert-Calls WSL

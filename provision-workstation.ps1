@@ -89,14 +89,14 @@ $results = foreach ($id in $selected) {
     } catch {
         $result = [pscustomobject]@{ State = 'Failed'; Detail = $_.Exception.Message }
     }
-    [pscustomobject]@{ Item = $id; State = $result.State; Detail = $result.Detail }
+    [pscustomobject]@{ Target = $id; State = $result.State; Detail = $result.Detail }
 }
 
 if ($WhatIfPreference) { exit 0 }
-$results | Format-Table State, Item, Detail -Wrap -AutoSize | Out-Host
+$results | Format-Table State, Target, Detail -Wrap -AutoSize | Out-Host
 $retry = @($results | Where-Object { $_.State -notin 'Present', 'Installed' })
 if (!$retry.Count) { exit 0 }
 
-Write-Host ("Retry in PowerShell: & '{0}' -Only {1}" -f $PSCommandPath.Replace("'", "''"), ($retry.Item -join ','))
+Write-Host ("Retry in PowerShell: & '{0}' -Only {1}" -f $PSCommandPath.Replace("'", "''"), ($retry.Target -join ','))
 if ($retry.State -contains 'Failed') { exit 1 }
 exit 2
