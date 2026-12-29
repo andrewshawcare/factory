@@ -23,10 +23,12 @@ Use either `-Profile` or `-Only`. Separate names with commas in PowerShell. Fact
 | Profile | Included software |
 |---|---|
 | Essentials | 1Password, Chrome and Discord |
-| Development | Git, GitHub CLI, Claude Code, Node.js LTS, Python 3.13, uv, PowerShell and VS Code |
+| Development | Git, GitHub CLI, Codex CLI, Node.js LTS, Python 3.13, uv, PowerShell and VS Code |
 | Containers | WSL 2 and Docker Desktop |
-| Unreal | Git, GitHub CLI, Claude Code, Node.js LTS, Python 3.13, uv, Epic Games Launcher and Visual Studio Community with the components below |
-| Streaming | Elgato Camera Hub, Control Center, Stream Deck, Wave Link and Streamlabs Desktop |
+| Unreal | Git, GitHub CLI, Codex CLI, Node.js LTS, Python 3.13, uv, Epic Games Launcher and Visual Studio Community with the components below |
+| Streaming | Elgato Camera Hub, Control Center, Stream Deck, Wave Link, Granola, FFmpeg Essentials and Streamlabs Desktop |
+
+After installing Development or Unreal, open a new terminal and run `gh auth login`. Run `codex` and choose **Sign in with ChatGPT**.
 
 Factory uses the community source and skips ordinary apps WinGet already recognizes. Factory leaves desktop shortcuts and existing Linux distributions alone. The standalone app removal and taskbar utilities are outside provisioning.
 
@@ -108,7 +110,6 @@ After provisioning the Unreal tools, complete these steps.
 1. Install the NVIDIA app from <https://www.nvidia.com/en-us/software/nvidia-app/>. The app installs the driver for the graphics card. No script installs the app, because the winget community repository has no package for it.
 1. Open the Epic Games Launcher and sign in.
 1. In the launcher, select **Unreal Engine**, then **Library**, then the plus button beside **ENGINE VERSIONS**. Choose version 5.9 and select **Install**. The launcher shows two agreements. Read both, because since version 5.9 the licence can require royalty payments, seat fees or both. The launcher then asks you for the installation folder. **Options** lists a component named **Engine Source**. It is not known whether the launcher installs the folder `Engine/Extras/AgentTools`, with or without that component. After the installation, look for `Engine/Extras/AgentTools` in the folder of the engine.
-1. Run `gh auth login`. Then run `claude` once and sign in.
 
 ## Checks
 

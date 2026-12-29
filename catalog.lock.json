@@ -1,11 +1,8 @@
 {
-  "sourceSha256": "E8804B63F47B5640348709BD847329FE7775F82338ADAD27E2E5F719FA95210C",
+  "sourceSha256": "B82BD918F29BF68D2CCBED3C847E057B1C5ED7E9D3738A68A9CC56BE56534D53",
   "packages": [
     {
       "id": "AgileBits.1Password"
-    },
-    {
-      "id": "Anthropic.ClaudeCode"
     },
     {
       "id": "astral-sh.uv"
@@ -36,6 +33,12 @@
     },
     {
       "id": "Google.Chrome"
+    },
+    {
+      "id": "Granola.Granola"
+    },
+    {
+      "id": "Gyan.FFmpeg.Essentials"
     },
     {
       "id": "Microsoft.PowerShell"
@@ -88,6 +91,9 @@
     },
     {
       "id": "Microsoft.VisualStudioCode"
+    },
+    {
+      "id": "OpenAI.Codex"
     },
     {
       "id": "OpenJS.NodeJS.LTS"
