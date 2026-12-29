@@ -8,7 +8,7 @@
     "Development": [
       "Git.Git",
       "GitHub.cli",
-      "Anthropic.ClaudeCode",
+      "OpenAI.Codex",
       "OpenJS.NodeJS.LTS",
       "Python.Python.3.13",
       "astral-sh.uv",
@@ -18,7 +18,7 @@
     "Unreal": [
       "Git.Git",
       "GitHub.cli",
-      "Anthropic.ClaudeCode",
+      "OpenAI.Codex",
       "OpenJS.NodeJS.LTS",
       "Python.Python.3.13",
       "astral-sh.uv",
@@ -33,6 +33,8 @@
       "Elgato.ControlCenter",
       "Elgato.StreamDeck",
       "Elgato.WaveLink",
+      "Granola.Granola",
+      "Gyan.FFmpeg.Essentials",
       "Streamlabs.Streamlabs"
     ]
   },
@@ -42,7 +44,7 @@
     "Google.Chrome": {},
     "Git.Git": {},
     "GitHub.cli": {},
-    "Anthropic.ClaudeCode": {},
+    "OpenAI.Codex": {},
     "OpenJS.NodeJS.LTS": {},
     "Python.Python.3.13": {},
     "astral-sh.uv": {},
@@ -63,6 +65,8 @@
     "Elgato.ControlCenter": {},
     "Elgato.StreamDeck": {},
     "Elgato.WaveLink": {},
+    "Granola.Granola": {},
+    "Gyan.FFmpeg.Essentials": {},
     "Streamlabs.Streamlabs": {},
     "WSL": {
       "installer": "wsl",
