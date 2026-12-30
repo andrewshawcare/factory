@@ -95,6 +95,8 @@ $calls.Add($PackageId)
 
     & $runner -Only git.git,Git.Git,GitHub.cli
     Assert-Calls Git.Git,GitHub.cli
+    & $runner -Profile Gaming
+    Assert-Members $catalog.profiles.Gaming
     & $runner -Profile Development,Unreal
     $expected = $catalog.profiles.Development + $catalog.profiles.Unreal | Sort-Object -Unique
     Assert-Members (($expected -ne 'Unreal.Toolchain') + $vs)
@@ -109,8 +111,8 @@ $calls.Add($PackageId)
 
     & $runner
     if ($LASTEXITCODE -ne 0) { throw 'Expected full provisioning to succeed.' }
-    $expected = $catalog.packages.PSObject.Properties | Where-Object { !$_.Value.via } | ForEach-Object { $_.Name }
-    Assert-Members $expected
+    $plan = Get-Content (Join-Path $temp 'catalog.lock.json') -Raw | ConvertFrom-Json
+    Assert-Members ($plan.packages | Where-Object { !$_.via }).id
 
     $wingetCode = -1978335135
     & $runner -Only Git.Git

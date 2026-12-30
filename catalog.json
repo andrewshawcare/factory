@@ -40,36 +40,16 @@
     ]
   },
   "packages": {
-    "AgileBits.1Password": {},
-    "Discord.Discord": {},
-    "Google.Chrome": {},
-    "Git.Git": {},
-    "GitHub.cli": {},
-    "OpenAI.Codex": {},
-    "OpenJS.NodeJS.LTS": {},
-    "Python.Python.3.13": {},
-    "astral-sh.uv": {},
-    "Microsoft.PowerShell": {},
-    "Microsoft.VisualStudioCode": {},
     "Docker.DockerDesktop": {
       "requires": {
         "WSL": "2.1.5"
       },
       "note": "Installer accepts the Docker agreement and selects WSL 2 without Windows containers"
     },
-    "EpicGames.EpicGamesLauncher": {},
     "Microsoft.VisualStudio.Community": {
       "installer": "visualStudio",
       "version": "18.0"
     },
-    "Elgato.CameraHub": {},
-    "Elgato.ControlCenter": {},
-    "Elgato.StreamDeck": {},
-    "Elgato.WaveLink": {},
-    "Granola.Granola": {},
-    "Gyan.FFmpeg.Essentials": {},
-    "Streamlabs.Streamlabs": {},
-    "Valve.Steam": {},
     "WSL": {
       "installer": "wsl",
       "version": "2.1.5"

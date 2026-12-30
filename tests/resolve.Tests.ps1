@@ -19,6 +19,23 @@ function Resolve-Catalog($Catalog, $ExpectedError) {
 
 Push-Location $temp
 try {
+    # A catalog of ordinary WinGet apps needs only profiles. Shared IDs resolve once.
+    $apps = @{ profiles = @{ First = @('Example.App'); Second = @('Example.App') } }
+    Resolve-Catalog $apps
+    $lock = Get-Content catalog.lock.json -Raw
+    $plan = ($lock | ConvertFrom-Json).packages
+    if ($plan.Count -ne 1 -or $plan[0].id -cne 'Example.App' -or $plan[0].version) {
+        throw 'Expected one unversioned app shared across profiles.'
+    }
+    $apps.profiles.Second = @('example.app')
+    Resolve-Catalog $apps 'unique'
+    $apps.profiles.Second = @('Example.App --override')
+    Resolve-Catalog $apps 'package ID'
+    $apps.profiles.Second = @('Unknown')
+    Resolve-Catalog $apps 'WinGet package ID'
+    $apps.profiles.Second = @()
+    Resolve-Catalog $apps 'profile'
+
     $packages = @{
         Editor = @{ requires = @{ Runtime = '[2.0,3.0)' } }
         Builder = @{ requires = @{ Runtime = '[2.4,4.0)' } }
@@ -39,8 +56,8 @@ try {
 
     $packages.Builder.requires.Runtime = '[3.0,4.0)'
     Resolve-Catalog $example 'Unable to resolve dependencies|Runtime'
-    $packages.Builder.requires = @{ Missing = '*' }
-    Resolve-Catalog $example 'Missing'
+    $packages.Builder.requires = @{ 'Missing.App' = '*' }
+    Resolve-Catalog $example 'unknown package Missing.App'
     $packages.Builder.requires = @{ Editor = '[1.0]' }
     Resolve-Catalog $example 'unversioned'
     $packages.Builder.requires = @{ Editor = '*' }
