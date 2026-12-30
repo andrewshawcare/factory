@@ -15,6 +15,7 @@
       "Microsoft.PowerShell",
       "Microsoft.VisualStudioCode"
     ],
+    "Gaming": ["Valve.Steam"],
     "Unreal": [
       "Git.Git",
       "GitHub.cli",
@@ -68,6 +69,7 @@
     "Granola.Granola": {},
     "Gyan.FFmpeg.Essentials": {},
     "Streamlabs.Streamlabs": {},
+    "Valve.Steam": {},
     "WSL": {
       "installer": "wsl",
       "version": "2.1.5"

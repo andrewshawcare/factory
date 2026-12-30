@@ -1,5 +1,5 @@
 {
-  "sourceSha256": "B82BD918F29BF68D2CCBED3C847E057B1C5ED7E9D3738A68A9CC56BE56534D53",
+  "sourceSha256": "F6FE3724431537E082EFEFEC509C01B6544531678DC9963A1A2049FD31D76445",
   "packages": [
     {
       "id": "AgileBits.1Password"
@@ -103,6 +103,9 @@
     },
     {
       "id": "Streamlabs.Streamlabs"
+    },
+    {
+      "id": "Valve.Steam"
     },
     {
       "id": "WSL",
