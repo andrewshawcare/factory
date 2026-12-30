@@ -31,11 +31,9 @@ function New-Instance($Id = 'A', $Packages = $ids, $Complete = $true, $Restart =
     }
     ConvertTo-Json -InputObject @($instance) -Depth 5 -Compress
 }
-function Get-ItemPropertyValue($LiteralPath, $Name) {
-    if ($LiteralPath -ne 'HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots' -or
-        $Name -ne 'KitsRoot10') { throw 'Unexpected registry query.' }
-    $kitsRoot
-}
+$registry = @{}
+function Get-TestSdkValue($View, $Path, $Name) { $registry["$View\$Path\$Name"] }
+Set-Alias -Name Get-SdkRegistryValue -Value Get-TestSdkValue
 # Real directories and header files. Stand in for the version resource on cl.exe.
 function Get-Item($LiteralPath) {
     if (!(Test-Path -LiteralPath $LiteralPath -PathType Leaf)) { return }
@@ -126,12 +124,35 @@ exit $fixture.Probe
     Test-Case $ready 'Present' -Plan $compiler -Inspect
     Test-Case '[]' 'Installed' 'install' (New-Instance -Packages $ids[3..4]) -Plan $compiler
     Test-Case (New-Instance -Packages @($ids[3])) 'Installed' 'modify' $ready -Plan $compiler
-    foreach ($header in 'um\windows.h', 'ucrt\corecrt.h') {
+    foreach ($header in 'um\Windows.h', 'ucrt\corecrt.h') {
         New-Item -ItemType File -Path (Join-Path $kitsRoot "Include\10.0.28000.0\$header") -Force | Out-Null
-        Test-Case $ready "Missing $header." -Inspect
+        Test-Case $ready "10.0.26100.0 is missing $header" -Inspect
         New-Item -ItemType File -Path (Join-Path $kitsRoot "Include\10.0.26100.0\$header") -Force | Out-Null
     }
     Test-Case $ready 'Present' -Inspect
+
+    # The native KitsRoot10 can point at Program Files while the SDK lives in Program Files (x86).
+    $kitsKey = 'SOFTWARE\Microsoft\Windows Kits\Installed Roots\KitsRoot10'
+    $registry["Registry64\$kitsKey"] = Join-Path $temp 'Program Files\Windows Kits\10'
+    Test-Case $ready 'Present' -Inspect
+
+    # Neither a different SDK version nor two partial installations satisfy the plan.
+    $otherRoot = Join-Path $temp 'Custom SDK'
+    $registry["Registry32\$kitsKey"] = $otherRoot
+    $ucrt = 'Include\10.0.26100.0\ucrt\corecrt.h'
+    New-Item -ItemType File -Path (Join-Path $otherRoot $ucrt) -Force | Out-Null
+    Remove-Item -LiteralPath (Join-Path $kitsRoot $ucrt)
+    Test-Case $ready 'Custom SDK*missing um\Windows.h.*Windows Kits*missing ucrt\corecrt.h.' -Inspect
+    New-Item -ItemType File -Path (Join-Path $otherRoot 'Include\10.0.26100.0\um\Windows.h') -Force | Out-Null
+    Test-Case $ready 'Present' -Inspect
+    $registry.Clear()
+    $registry['Registry64\SOFTWARE\Microsoft\Microsoft SDKs\Windows\v10.0\InstallationFolder'] = $otherRoot
+    Test-Case $ready 'Present' -Inspect
+    $registry.Clear()
+    New-Item -ItemType File -Path (Join-Path $kitsRoot $ucrt) -Force | Out-Null
+
+    # Exercise the real read-only registry calls on Windows with a known good fallback.
+    if ($env:OS -eq 'Windows_NT') { Remove-Item Alias:Get-SdkRegistryValue }
     Test-Case $partial 'Absent' -Inspect
     Set-Content -LiteralPath $cl -Value '14.50.35722'
     Test-Case $ready 'Present' -Plan $windows -Inspect

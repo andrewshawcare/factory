@@ -42,6 +42,39 @@ if ($null -ne $Plan.versions.WindowsSDK -or $sdks.Count) {
     }
 }
 
+function Get-SdkRegistryValue($View, $Path, $Name) {
+    $machine = [Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine', $View)
+    $key = $null
+    try {
+        $key = $machine.OpenSubKey($Path)
+        if ($key) { $key.GetValue($Name) }
+    } finally {
+        if ($key) { $key.Dispose() }
+        $machine.Dispose()
+    }
+}
+
+function Assert-WindowsSdk($Version) {
+    # The 64-bit KitsRoot10 can point to Program Files even for an SDK in Program Files (x86).
+    $roots = @(
+        foreach ($view in 'Registry32', 'Registry64') {
+            Get-SdkRegistryValue $view 'SOFTWARE\Microsoft\Windows Kits\Installed Roots' KitsRoot10
+            Get-SdkRegistryValue $view 'SOFTWARE\Microsoft\Microsoft SDKs\Windows\v10.0' InstallationFolder
+        }
+        Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10'
+    )
+    $errors = foreach ($kits in $roots) {
+        if ($kits -isnot [string] -or ![IO.Path]::IsPathRooted($kits)) { continue }
+        $include = [IO.Path]::Combine($kits, 'Include', $Version.ToString())
+        $missing = foreach ($header in 'um\Windows.h', 'ucrt\corecrt.h') {
+            if (!(Test-Path -LiteralPath "$include\$header" -PathType Leaf)) { $header }
+        }
+        if (!$missing) { return }
+        "$include is missing $($missing -join ' and ')."
+    }
+    throw "Check Windows SDK $Version in Visual Studio Installer. $(($errors | Select-Object -Unique) -join ' ')"
+}
+
 function Test-Components($Instance) {
     if (!$components.Count) { return $true }
     if ($Instance.packages -isnot [array] -or !$Instance.packages.Count) {
@@ -66,12 +99,7 @@ function Test-Components($Instance) {
         if (!$valid) { throw "Update or repair MSVC $family in Visual Studio Installer. Need cl.exe $msvc or newer in that family." }
     }
     if ($sdk -and $ids -contains $sdks[0]) {
-        $kits = Get-ItemPropertyValue -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots' -Name KitsRoot10
-        foreach ($header in 'um\windows.h', 'ucrt\corecrt.h') {
-            if (!(Test-Path -LiteralPath (Join-Path $kits "Include\$sdk\$header") -PathType Leaf)) {
-                throw "Repair Windows SDK $sdk. Missing $header."
-            }
-        }
+        Assert-WindowsSdk $sdk
     }
     return -not ($components | Where-Object { $ids -notcontains $_ })
 }
