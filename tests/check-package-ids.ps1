@@ -3,10 +3,9 @@
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 $root = Split-Path -Parent $PSScriptRoot
-$catalog = Get-Content -Raw -LiteralPath (Join-Path $root 'catalog.json') | ConvertFrom-Json
-$packageIds = foreach ($entry in $catalog.packages.PSObject.Properties) {
-    $item = $entry.Value
-    if (!$item.via -and (!$item.installer -or $item.installer -in 'winget', 'visualStudio')) { $entry.Name }
+$plan = Get-Content -Raw -LiteralPath (Join-Path $root 'catalog.lock.json') | ConvertFrom-Json
+$packageIds = foreach ($item in $plan.packages) {
+    if (!$item.via -and (!$item.installer -or $item.installer -in 'winget', 'visualStudio')) { $item.id }
 }
 $query = 'query($owner: String!, $name: String!, $path: String!) { repository(owner: $owner, name: $name) { object(expression: $path) { ... on Tree { entries { name object { ... on Tree { entries { name } } } } } } } }'
 

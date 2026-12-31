@@ -42,13 +42,23 @@ catch (Exception error)
 static Node[] Resolve(Catalog catalog)
 {
     var (profiles, packages) = catalog;
+    packages ??= [];
+    if (profiles.Values.Any(ids => ids is not { Length: > 0 }))
+        throw new InvalidDataException("Each profile must name at least one package.");
+
+    // Only profile entries can introduce a WinGet app. Keep dependency references strict.
+    var roots = profiles.Values.SelectMany(ids => ids).Distinct().ToArray();
+    foreach (var id in roots)
+    {
+        if (id != null && packages.ContainsKey(id)) continue;
+        if (id == null || !id.Contains('.'))
+            throw new InvalidDataException($"Expected a WinGet package ID or a declared package, got '{id}'.");
+        packages.Add(id, new());
+    }
     foreach (var ids in new[] { profiles.Keys.ToArray(), packages.Keys.ToArray() })
         if (ids.Length == 0 || ids.Distinct(StringComparer.OrdinalIgnoreCase).Count() != ids.Length ||
-            ids.Any(id => !Regex.IsMatch(id, @"^[a-zA-Z0-9][a-zA-Z0-9._+-]*$")))
+            ids.Any(id => !Regex.IsMatch(id, @"\A[a-zA-Z0-9][a-zA-Z0-9._+-]*\z")))
             throw new InvalidDataException("Use unique profile names and package IDs.");
-    var roots = profiles.Values.SelectMany(ids => ids).Distinct().ToArray();
-    if (profiles.Values.Any(p => p.Length == 0) || roots.Any(id => !packages.ContainsKey(id)))
-        throw new InvalidDataException("Each profile must name existing packages.");
 
     var available = new Dictionary<PackageIdentity, Node>(PackageIdentity.Comparer);
     var preferred = new List<PackageIdentity>();
@@ -107,8 +117,8 @@ static Node[] Resolve(Catalog catalog)
     return ResolverUtility.TopologicalSort(steps).SelectMany(step => groups[step.Id]).ToArray();
 }
 
-record Catalog(Dictionary<string, string[]> Profiles, Dictionary<string, Package> Packages);
-record Package(string? Installer, string? Version, string? Via, string[]? Components,
-    Dictionary<string, string>? Requires, string? Note, Option[]? Options);
+record Catalog(Dictionary<string, string[]> Profiles, Dictionary<string, Package>? Packages);
+record Package(string? Installer = null, string? Version = null, string? Via = null, string[]? Components = null,
+    Dictionary<string, string>? Requires = null, string? Note = null, Option[]? Options = null);
 record Option(string? Version, string[]? Components, bool Preferred = false);
 record Node(string Id, string? Installer, string? Version, string? Via, string[]? Components, string[]? Requires, string? Note);

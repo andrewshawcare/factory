@@ -24,6 +24,7 @@ Use either `-Profile` or `-Only`. Separate names with commas in PowerShell. Fact
 |---|---|
 | Essentials | 1Password, Chrome and Discord |
 | Development | Git, GitHub CLI, Codex CLI, Node.js LTS, Python 3.13, uv, PowerShell and VS Code |
+| Gaming | Steam |
 | Containers | WSL 2 and Docker Desktop |
 | Unreal | Git, GitHub CLI, Codex CLI, Node.js LTS, Python 3.13, uv, Epic Games Launcher and Visual Studio Community with the components below |
 | Streaming | Elgato Camera Hub, Control Center, Stream Deck, Wave Link, Granola, FFmpeg Essentials and Streamlabs Desktop |
@@ -36,10 +37,11 @@ Factory uses the community source and skips ordinary apps WinGet already recogni
 
 ## Packages and profiles
 
-[The catalog](catalog.json) declares each package once. Profiles name the packages to start with. Factory follows their dependencies, so the same package can be requested directly with `-Only` or included by another package. A full run starts with all five profiles.
+Each profile in [the catalog](catalog.json) lists the packages it needs. Factory follows their dependencies and installs shared packages once. A full run includes every profile. Use `-Only` to select any package in the resolved plan.
 
 | Selection | What it requests |
 |---|---|
+| `-Only Valve.Steam` | Steam alone |
 | `-Only WSL` | WSL with no distribution |
 | `-Only Docker.DockerDesktop` | WSL, then Docker Desktop |
 | `-Only Microsoft.VisualStudio.Community` | The core Visual Studio IDE. Existing workloads stay installed |
@@ -51,7 +53,19 @@ Factory uses the community source and skips ordinary apps WinGet already recogni
 
 ### Updating the catalog
 
-For an ordinary WinGet application, add its ID under `packages` with an empty object and reference that ID in one or more `profiles`. Add `requires` to the consumer when Factory needs to manage a prerequisite. For example, an editor that needs Git and the Unreal toolchain could have this package entry.
+Add the exact WinGet ID to one or more profiles, then regenerate the lockfile. A catalog containing only ordinary WinGet apps needs just `profiles`.
+
+```json
+{
+  "profiles": {
+    "Gaming": ["Valve.Steam"]
+  }
+}
+```
+
+Use `packages` to configure an installer, version, note or dependencies. Each ID in `requires` must appear in a profile or in `packages`. If an ordinary app is only a dependency, declare it under `packages` with `{}`.
+
+For example, an editor that needs Git and the Unreal toolchain could have this entry under `packages`.
 
 ```json
 {
