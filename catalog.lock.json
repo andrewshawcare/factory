@@ -1,5 +1,5 @@
 {
-  "sourceSha256": "85C31D2BB268ED11E3C5DA1788160D80E2CB56DA70D4D27086E226F560335CBC",
+  "sourceSha256": "768345D6B1E48D97E54629F5085D87F625DAE87C66722F0C8971437E52C44030",
   "packages": [
     {
       "id": "AgileBits.1Password"
@@ -93,7 +93,11 @@
       "id": "Microsoft.VisualStudioCode"
     },
     {
-      "id": "OpenAI.Codex"
+      "id": "OpenAI.ChatGPT"
+    },
+    {
+      "id": "OpenAI.Codex",
+      "installer": "codex"
     },
     {
       "id": "OpenJS.NodeJS.LTS"

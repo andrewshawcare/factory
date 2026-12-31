@@ -14,6 +14,7 @@ Rebuild a Windows 11 x64 workstation or install selected tools. Run these comman
 .\provision-workstation.ps1 -Profile Containers,Unreal -WhatIf
 .\provision-workstation.ps1 -Profile Development,Streaming
 .\provision-workstation.ps1 -Only Git.Git,GitHub.cli
+.\provision-workstation.ps1 -Only OpenAI.ChatGPT,OpenAI.Codex
 .\provision-workstation.ps1 -Only WSL
 .\provision-workstation.ps1 -Only Unreal.Toolchain -WhatIf
 ```
@@ -23,15 +24,17 @@ Use either `-Profile` or `-Only`. Separate names with commas in PowerShell. Fact
 | Profile | Included software |
 |---|---|
 | Essentials | 1Password, Chrome and Discord |
-| Development | Git, GitHub CLI, Codex CLI, Node.js LTS, Python 3.13, uv, PowerShell and VS Code |
+| Development | Git, GitHub CLI, ChatGPT desktop with Codex, Codex CLI, Node.js LTS, Python 3.13, uv, PowerShell and VS Code |
 | Gaming | Steam |
 | Containers | WSL 2 and Docker Desktop |
-| Unreal | Git, GitHub CLI, Codex CLI, Node.js LTS, Python 3.13, uv, Epic Games Launcher and Visual Studio Community with the components below |
+| Unreal | Git, GitHub CLI, ChatGPT desktop with Codex, Codex CLI, Node.js LTS, Python 3.13, uv, Epic Games Launcher and Visual Studio Community with the components below |
 | Streaming | Elgato Camera Hub, Control Center, Stream Deck, Wave Link, Granola, FFmpeg Essentials and Streamlabs Desktop |
 
-After installing Development or Unreal, open a new terminal and run `gh auth login`. Run `codex` and choose **Sign in with ChatGPT**.
+Development and Unreal each install [the desktop app and the standalone CLI](https://learn.chatgpt.com/docs/enterprise/windows-deployment). Open **ChatGPT** from Start for desktop access. In a new PowerShell window, run `codex --version`, then `codex` and choose **Sign in with ChatGPT**. Run `gh auth login` separately for GitHub.
 
-Factory uses the community source and skips ordinary apps WinGet already recognizes. Factory leaves desktop shortcuts and existing Linux distributions alone. The standalone app removal and taskbar utilities are outside provisioning.
+**Migrating from WinGet.** Close running Codex CLI sessions and run `.\provision-workstation.ps1 -Only OpenAI.Codex`. Factory uses OpenAI's standalone installer to avoid a [missing WinGet command alias](https://github.com/openai/codex/issues/28321). It checks the standalone launcher with `--version` and verifies its directory on your user PATH before uninstalling the old WinGet CLI. Reruns reuse the verified installation. The desktop app is independent.
+
+Factory uses the WinGet community source for ordinary apps and skips those WinGet already recognizes. Factory leaves desktop shortcuts and existing Linux distributions alone. The standalone app removal and taskbar utilities are outside provisioning.
 
 **Docker Desktop is included in a full rebuild.** Selecting Docker also selects WSL 2. Factory requests no Linux distribution. The [Docker Desktop 4.103.0 manifest](https://github.com/microsoft/winget-pkgs/blob/08808447b4551697314753ce2e6fbb0fcdc0ee4b/manifests/d/Docker/DockerDesktop/4.103.0/Docker.DockerDesktop.installer.yaml#L13-L17) passes `--accept-license --backend=wsl-2 --no-windows-containers`. This accepts the Docker agreement, uses WSL 2 and disables Windows containers. [Review Docker's settings](https://docs.docker.com/desktop/setup/install/windows-install/) before running. Future package versions can change these defaults.
 
@@ -42,6 +45,8 @@ Each profile in [the catalog](catalog.json) lists the packages it needs. Factory
 | Selection | What it requests |
 |---|---|
 | `-Only Valve.Steam` | Steam alone |
+| `-Only OpenAI.ChatGPT` | ChatGPT desktop with Codex |
+| `-Only OpenAI.Codex` | Standalone Codex CLI and migration from the WinGet CLI |
 | `-Only WSL` | WSL with no distribution |
 | `-Only Docker.DockerDesktop` | WSL, then Docker Desktop |
 | `-Only Microsoft.VisualStudio.Community` | The core Visual Studio IDE. Existing workloads stay installed |
@@ -78,6 +83,8 @@ For example, an editor that needs Git and the Unreal toolchain could have this e
 Use `*` for an unversioned reference. Ordinary WinGet apps follow the community source. For versioned prerequisites, use [NuGet version ranges](https://learn.microsoft.com/nuget/concepts/package-versioning#version-ranges). A bare version is a minimum and square brackets around a single version require that version. Provide alternatives under `options` when multiple versions are available. A preferred option yields to a shared constraint.
 
 A package delivered through another installer names it in `via`. Factory combines the selected Visual Studio components into one setup call. Different profiles can share that installation. A new installation method belongs in [installers.ps1](installers.ps1).
+
+[install-codex.ps1](install-codex.ps1) pins the OpenAI installer script and verifies its SHA-256 digest. The installer selects the latest stable CLI and manages its updates. When updating the installer, change its release URL and digest together.
 
 After editing [catalog.json](catalog.json), regenerate [catalog.lock.json](catalog.lock.json) from the repository root with the .NET 10 SDK.
 

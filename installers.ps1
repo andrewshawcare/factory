@@ -9,6 +9,9 @@ function Assert-Installers($Steps) {
 
 function Invoke-Installer($Step, [switch] $Inspect) {
     switch ($Step.Installer) {
+        'codex' {
+            return & (Join-Path $PSScriptRoot 'install-codex.ps1') -Inspect:$Inspect
+        }
         'wsl' {
             return & (Join-Path $PSScriptRoot 'install-wsl.ps1') -Minimum $Step.Version -Inspect:$Inspect
         }
@@ -24,6 +27,7 @@ function Invoke-Installer($Step, [switch] $Inspect) {
 
 function Get-InstallAction($Step) {
     switch ($Step.Installer) {
+        'codex' { 'Verify or install standalone Codex CLI, then remove the old WinGet CLI if present' }
         'wsl' { "Check or enable WSL 2 ($($Step.Version) or later) without a Linux distribution" }
         'visualStudio' {
             $tools = foreach ($key in ($Step.Versions.Keys | Sort-Object)) { "$key $($Step.Versions[$key])" }

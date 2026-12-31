@@ -8,6 +8,7 @@
     "Development": [
       "Git.Git",
       "GitHub.cli",
+      "OpenAI.ChatGPT",
       "OpenAI.Codex",
       "OpenJS.NodeJS.LTS",
       "Python.Python.3.13",
@@ -19,6 +20,7 @@
     "Unreal": [
       "Git.Git",
       "GitHub.cli",
+      "OpenAI.ChatGPT",
       "OpenAI.Codex",
       "OpenJS.NodeJS.LTS",
       "Python.Python.3.13",
@@ -40,6 +42,9 @@
     ]
   },
   "packages": {
+    "OpenAI.Codex": {
+      "installer": "codex"
+    },
     "Docker.DockerDesktop": {
       "requires": {
         "WSL": "2.1.5"
