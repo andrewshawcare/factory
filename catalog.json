@@ -42,6 +42,9 @@
     ]
   },
   "packages": {
+    "OpenAI.Codex": {
+      "installer": "codex"
+    },
     "Docker.DockerDesktop": {
       "requires": {
         "WSL": "2.1.5"

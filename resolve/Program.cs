@@ -68,7 +68,7 @@ static Node[] Resolve(Catalog catalog)
         if (p.Via != null && (p.Installer != null || !packages.TryGetValue(p.Via, out var provider) ||
             provider.Installer != "visualStudio"))
             throw new InvalidDataException($"Invalid installer for {id} via {p.Via}.");
-        if (p.Installer is not (null or "winget" or "wsl" or "visualStudio"))
+        if (p.Installer is not (null or "winget" or "codex" or "wsl" or "visualStudio"))
             throw new InvalidDataException($"Unknown installer for {id}.");
         if (p.Options != null && (p.Version != null || p.Components != null || p.Options.Length == 0 ||
             p.Options.Count(v => v.Preferred) > 1))
@@ -76,9 +76,9 @@ static Node[] Resolve(Catalog catalog)
 
         foreach (var option in p.Options ?? [new Option(p.Version, p.Components)])
         {
-            var rolling = p.Via == null && p.Installer is null or "winget";
+            var rolling = p.Via == null && p.Installer is null or "winget" or "codex";
             if (rolling != (option.Version == null) || (p.Via != null) != (option.Components is { Length: > 0 }))
-                throw new InvalidDataException($"Check version and components for {id}. Ordinary WinGet apps are unversioned.");
+                throw new InvalidDataException($"Check version and components for {id}. Ordinary WinGet apps and Codex CLI are unversioned.");
 
             var requirements = new Dictionary<string, string>(p.Requires ?? []);
             if (p.Via != null) requirements.TryAdd(p.Via, "*");
@@ -92,7 +92,7 @@ static Node[] Resolve(Catalog catalog)
                 edges.Add(new(dependency, range == "*" ? VersionRange.All : VersionRange.Parse(range)));
             }
 
-            // NuGet needs an identity even for rolling WinGet apps. Never publish that placeholder.
+            // NuGet needs an identity even for unversioned apps. Never publish that placeholder.
             var candidate = new ResolverPackage(id, NuGetVersion.Parse(option.Version ?? "0.0.0"), edges, true, false);
             candidates.Add(candidate);
             if (option.Preferred) preferred.Add(candidate);

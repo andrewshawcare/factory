@@ -13,6 +13,7 @@ $vsFailure = $false
 
 function winget.exe {
     $package = $args[4]
+    if ($package -eq 'OpenAI.Codex') { throw 'WinGet must not install Codex CLI.' }
     if (($args -join ' ') -ne "install --source winget --id $package --exact --silent --no-upgrade") {
         throw "Unexpected WinGet request: $args"
     }
@@ -70,6 +71,12 @@ $calls.Add($PackageId)
 [pscustomobject]@{State='Installed';Detail=''}
 '@
     Set-Content (Join-Path $temp 'install-decoy.ps1') 'throw "Unexpected file discovery"'
+    Set-Content (Join-Path $temp 'install-codex.ps1') @'
+param([switch] $Inspect)
+if ($Inspect) { return }
+$calls.Add('OpenAI.Codex')
+[pscustomobject]@{ State = 'Installed'; Detail = 'Simulated' }
+'@
 
     $catalog = Get-Content (Join-Path $temp 'catalog.json') -Raw | ConvertFrom-Json
     $read = Join-Path $temp 'read-plan.ps1'
@@ -97,6 +104,10 @@ $calls.Add($PackageId)
     Assert-Calls Git.Git,GitHub.cli
     & $runner -Profile Gaming
     Assert-Members $catalog.profiles.Gaming
+    & $runner -Only OpenAI.Codex
+    Assert-Calls OpenAI.Codex
+    & $runner -Only OpenAI.ChatGPT
+    Assert-Calls OpenAI.ChatGPT
     & $runner -Profile Development,Unreal
     $expected = $catalog.profiles.Development + $catalog.profiles.Unreal | Sort-Object -Unique
     Assert-Members (($expected -ne 'Unreal.Toolchain') + $vs)
@@ -160,5 +171,6 @@ $calls.Add($PackageId)
     Remove-Item -LiteralPath $temp -Recurse -Force
 }
 & (Join-Path $PSScriptRoot 'test-visual-studio.ps1')
+& (Join-Path $PSScriptRoot 'test-codex.ps1')
 Write-Host 'Provisioning tests passed.'
 exit 0
