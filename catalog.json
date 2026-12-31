@@ -8,6 +8,7 @@
     "Development": [
       "Git.Git",
       "GitHub.cli",
+      "OpenAI.ChatGPT",
       "OpenAI.Codex",
       "OpenJS.NodeJS.LTS",
       "Python.Python.3.13",
@@ -19,6 +20,7 @@
     "Unreal": [
       "Git.Git",
       "GitHub.cli",
+      "OpenAI.ChatGPT",
       "OpenAI.Codex",
       "OpenJS.NodeJS.LTS",
       "Python.Python.3.13",

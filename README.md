@@ -14,6 +14,7 @@ Rebuild a Windows 11 x64 workstation or install selected tools. Run these comman
 .\provision-workstation.ps1 -Profile Containers,Unreal -WhatIf
 .\provision-workstation.ps1 -Profile Development,Streaming
 .\provision-workstation.ps1 -Only Git.Git,GitHub.cli
+.\provision-workstation.ps1 -Only OpenAI.ChatGPT,OpenAI.Codex
 .\provision-workstation.ps1 -Only WSL
 .\provision-workstation.ps1 -Only Unreal.Toolchain -WhatIf
 ```
@@ -23,13 +24,15 @@ Use either `-Profile` or `-Only`. Separate names with commas in PowerShell. Fact
 | Profile | Included software |
 |---|---|
 | Essentials | 1Password, Chrome and Discord |
-| Development | Git, GitHub CLI, Codex CLI, Node.js LTS, Python 3.13, uv, PowerShell and VS Code |
+| Development | Git, GitHub CLI, ChatGPT desktop with Codex, Codex CLI, Node.js LTS, Python 3.13, uv, PowerShell and VS Code |
 | Gaming | Steam |
 | Containers | WSL 2 and Docker Desktop |
-| Unreal | Git, GitHub CLI, Codex CLI, Node.js LTS, Python 3.13, uv, Epic Games Launcher and Visual Studio Community with the components below |
+| Unreal | Git, GitHub CLI, ChatGPT desktop with Codex, Codex CLI, Node.js LTS, Python 3.13, uv, Epic Games Launcher and Visual Studio Community with the components below |
 | Streaming | Elgato Camera Hub, Control Center, Stream Deck, Wave Link, Granola, FFmpeg Essentials and Streamlabs Desktop |
 
-After installing Development or Unreal, open a new terminal and run `gh auth login`. Run `codex` and choose **Sign in with ChatGPT**.
+Development and Unreal each install [the desktop app and the standalone CLI](https://learn.chatgpt.com/docs/enterprise/windows-deployment). For desktop access, open **ChatGPT** from Start and sign in. For terminal access, open a new PowerShell window, run `codex --version`, then run `codex` and choose **Sign in with ChatGPT**. Run `gh auth login` separately for GitHub.
+
+If PowerShell cannot find `codex`, check `winget list --id OpenAI.Codex --exact --source winget`. If WinGet lists the CLI, try `Get-Command codex-x86_64-pc-windows-msvc.exe`. A match can indicate a [missing WinGet command alias](https://github.com/openai/codex/issues/28321).
 
 Factory uses the community source and skips ordinary apps WinGet already recognizes. Factory leaves desktop shortcuts and existing Linux distributions alone. The standalone app removal and taskbar utilities are outside provisioning.
 
@@ -42,6 +45,8 @@ Each profile in [the catalog](catalog.json) lists the packages it needs. Factory
 | Selection | What it requests |
 |---|---|
 | `-Only Valve.Steam` | Steam alone |
+| `-Only OpenAI.ChatGPT` | ChatGPT desktop with Codex |
+| `-Only OpenAI.Codex` | Codex CLI |
 | `-Only WSL` | WSL with no distribution |
 | `-Only Docker.DockerDesktop` | WSL, then Docker Desktop |
 | `-Only Microsoft.VisualStudio.Community` | The core Visual Studio IDE. Existing workloads stay installed |
