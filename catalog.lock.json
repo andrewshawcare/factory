@@ -1,5 +1,5 @@
 {
-  "sourceSha256": "768345D6B1E48D97E54629F5085D87F625DAE87C66722F0C8971437E52C44030",
+  "sourceSha256": "F95F2FF77515F1EF2718790CA4B06192F9324D5671C2E044AA3C96778DB68992",
   "packages": [
     {
       "id": "AgileBits.1Password"
@@ -110,6 +110,9 @@
     },
     {
       "id": "Valve.Steam"
+    },
+    {
+      "id": "WeMod.WeMod"
     },
     {
       "id": "WSL",
