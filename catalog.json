@@ -16,7 +16,7 @@
       "Microsoft.PowerShell",
       "Microsoft.VisualStudioCode"
     ],
-    "Gaming": ["Valve.Steam"],
+    "Gaming": ["Valve.Steam", "WeMod.WeMod"],
     "Unreal": [
       "Git.Git",
       "GitHub.cli",

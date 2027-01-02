@@ -25,7 +25,7 @@ Use either `-Profile` or `-Only`. Separate names with commas in PowerShell. Fact
 |---|---|
 | Essentials | 1Password, Chrome and Discord |
 | Development | Git, GitHub CLI, ChatGPT desktop with Codex, Codex CLI, Node.js LTS, Python 3.13, uv, PowerShell and VS Code |
-| Gaming | Steam |
+| Gaming | Steam and WeMod |
 | Containers | WSL 2 and Docker Desktop |
 | Unreal | Git, GitHub CLI, ChatGPT desktop with Codex, Codex CLI, Node.js LTS, Python 3.13, uv, Epic Games Launcher and Visual Studio Community with the components below |
 | Streaming | Elgato Camera Hub, Control Center, Stream Deck, Wave Link, Granola, FFmpeg Essentials and Streamlabs Desktop |
@@ -45,6 +45,7 @@ Each profile in [the catalog](catalog.json) lists the packages it needs. Factory
 | Selection | What it requests |
 |---|---|
 | `-Only Valve.Steam` | Steam alone |
+| `-Only WeMod.WeMod` | WeMod alone |
 | `-Only OpenAI.ChatGPT` | ChatGPT desktop with Codex |
 | `-Only OpenAI.Codex` | Standalone Codex CLI and migration from the WinGet CLI |
 | `-Only WSL` | WSL with no distribution |
@@ -63,7 +64,7 @@ Add the exact WinGet ID to one or more profiles, then regenerate the lockfile. A
 ```json
 {
   "profiles": {
-    "Gaming": ["Valve.Steam"]
+    "Gaming": ["Valve.Steam", "WeMod.WeMod"]
   }
 }
 ```
